@@ -157,6 +157,8 @@ function Show-ABPage([string]$Id) {
             'bench'    { Build-ABBenchPage }
             'monitor'  { Build-ABMonitorPage }
             'account'  { Build-ABAccountPage }
+            'driver'   { Build-ABDriverPage }
+            'bios'     { Build-ABBiosPage }
             default    { Build-ABCategoryPage $cat }
         }
     } catch {

@@ -3,3 +3,4 @@ private/
 *.pem
 *private-key*
 license.txt
+bin/

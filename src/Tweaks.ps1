@@ -35,6 +35,12 @@ $Global:ABCategories = @(
        Sub = 'Saúde do driver, correções de travamentos e reinstalação limpa'
        Extra = @('gpu_wu_drivers', 'gpu_mpo', 'gpu_hags')
        Intro = 'Boa parte dos problemas com placas Radeon não é a placa: é o driver. Os campeões são o Windows trocando o driver do Adrenalin por um genérico, versões incompatíveis entre Adrenalin e driver, "driver timeout" (tela preta) por overclock/undervolt instável, MPO e economia de energia do PCIe. Esta central analisa o seu PC, mostra o que encontrou e corrige com um clique.' }
+    @{ Id = 'driver'; Title = 'Painel do driver'; Glyph = [string][char]0xE7F4
+       Sub = 'NVIDIA e AMD Adrenalin direto no Soapy Boost'
+       Intro = '' }
+    @{ Id = 'bios'; Title = 'BIOS'; Glyph = [string][char]0xE770
+       Sub = 'XMP/EXPO, Resizable BAR e passo a passo para a sua placa-mãe'
+       Intro = '' }
     @{ Id = 'input'; Title = 'Input lag'; Glyph = [string][char]0xE962
        Sub = 'Mouse, teclado e timers do sistema'
        Intro = 'Input lag é o tempo entre o seu clique e a reação na tela. O maior fator é o FPS e a fila de quadros da GPU (use NVIDIA Reflex ou AMD Anti-Lag dentro do jogo). Aqui removemos a aceleração do mouse, atalhos que interrompem o jogo e ajustes de timer do Windows.' }

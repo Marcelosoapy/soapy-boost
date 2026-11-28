@@ -21,8 +21,8 @@ if (Test-Path $dist) { Remove-Item -Path $dist -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 # arquivos que o cliente recebe
-foreach ($d in 'src', 'ui', 'assets', 'build') { Copy-Item -Path (Join-Path $root $d) -Destination $stage -Recurse -Force }
-foreach ($f in 'SoapyBoost.ps1', 'Iniciar Soapy Boost.bat', 'README.md') { Copy-Item -Path (Join-Path $root $f) -Destination $stage -Force }
+foreach ($d in 'src', 'ui', 'assets', 'build', 'bin') { if (-not (Test-Path (Join-Path $root $d))) { continue }; Copy-Item -Path (Join-Path $root $d) -Destination $stage -Recurse -Force }
+foreach ($f in 'SoapyBoost.ps1', 'Iniciar Soapy Boost.bat', 'README.md', 'TERMOS-DE-USO.txt') { Copy-Item -Path (Join-Path $root $f) -Destination $stage -Force }
 foreach ($junk in 'build\Package.ps1', 'build\Test-Build.ps1') { Remove-Item -Path (Join-Path $stage $junk) -Force -ErrorAction SilentlyContinue }
 Set-Content -Path (Join-Path $stage 'version.txt') -Value $Version -Encoding ASCII -NoNewline
 

@@ -5,7 +5,7 @@
 function Show-ABUpgrade([string]$What) {
     $txt = "«$What» faz parte do plano Pro.`n`n" +
         "No Grátis você tem as 10 otimizações essenciais, limpeza básica, monitor e 3 sessões de jogo para testar.`n`n" +
-        "O Pro libera todas as otimizações, perfis prontos, sessão de jogo ilimitada, ajustes por jogo, central AMD, limpezas avançadas, histórico de benchmarks e exportar/importar.`n`n" +
+        "O Pro libera todas as otimizações, o painel do driver NVIDIA/AMD, perfis prontos, sessão de jogo ilimitada, ajustes por jogo, central AMD, limpezas avançadas, histórico de benchmarks e exportar/importar.`n`n" +
         "Já assinou? Cole o seu código de ativação em «Minha conta»."
     $r = Show-ABChoice 'Recurso do plano Pro ✨' $txt @('Ver planos e assinar', 'Já tenho um código de ativação', 'Agora não') '' 0
     if ($r -eq 0) { Start-Process $Global:AB_Config.PricingUrl }
@@ -105,6 +105,8 @@ function Build-ABAccountPage {
         @('Sessão de jogo automática', "$($Global:ABFreeSessionTrials) testes", 'Ilimitada'),
         @('Perfis prontos e ajustes por jogo', '—', '✔'),
         @('Central AMD Radeon', 'Diagnóstico', 'Completa'),
+        @('Painel do driver NVIDIA / AMD', 'Ver', 'Alterar'),
+        @('Guia da BIOS para a sua placa-mãe', '✔', '✔'),
         @('Exportar / importar configuração', '—', '✔'),
         @('Backup e desfazer tudo', '✔', '✔')
     )

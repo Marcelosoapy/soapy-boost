@@ -1,0 +1,28 @@
+SOAPY BOOST - CONTRATO DE LICENCA DE USO (USUARIO FINAL)
+
+Ao instalar, copiar ou usar o Soapy Boost ("Software") voce concorda com estes termos.
+Se nao concordar, nao instale nem use o Software.
+
+1. Licenca. O Software e licenciado, nao vendido. Voce recebe uma licenca pessoal, limitada,
+   nao exclusiva e intransferivel para usar o Software no(s) computador(es) do seu plano,
+   apenas para otimizar e configurar o seu proprio computador ("Finalidade Licenciada").
+2. Restricoes. Voce nao pode transferir, sublicenciar, alugar ou duplicar o Software (exceto
+   uma copia de seguranca razoavel), nem fazer engenharia reversa, descompilar ou desmontar
+   o Software, exceto quando a lei aplicavel permitir expressamente.
+3. Componentes de terceiros. O Software contem codigo licenciado ao licenciante pela
+   Advanced Micro Devices, Inc. ("AMD") (componente bin\SoapyAmd.exe, baseado no AMD ADLX SDK).
+   A AMD e expressamente terceira beneficiaria deste contrato. NVIDIA e AMD sao marcas de seus
+   respectivos donos; o Soapy Boost nao e afiliado nem endossado por elas.
+4. Exportacao. Voce deve cumprir todas as leis e regulamentos de exportacao e importacao dos
+   Estados Unidos e de outros paises aplicaveis.
+5. Isencao de garantias. O SOFTWARE E FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS
+   DE QUALQUER TIPO, EXPRESSAS OU IMPLICITAS, INCLUINDO COMERCIABILIDADE E ADEQUACAO A UM
+   PROPOSITO ESPECIFICO. NEM O LICENCIANTE NEM A AMD GARANTEM QUE O SOFTWARE FUNCIONARA SEM
+   ERROS OU INTERRUPCOES.
+6. Limitacao de responsabilidade. NA EXTENSAO MAXIMA PERMITIDA PELA LEI, NEM O LICENCIANTE NEM
+   A AMD SERAO RESPONSAVEIS POR DANOS INDIRETOS, INCIDENTAIS, ESPECIAIS OU CONSEQUENCIAIS,
+   PERDA DE DADOS OU LUCROS DECORRENTES DO USO DO SOFTWARE. O Software cria backup e permite
+   desfazer suas alteracoes; mantenha seus dados importantes com backup.
+7. Atualizacoes. Este contrato vale para o Software como distribuido originalmente e para todas
+   as atualizacoes instaladas, usadas ou acessadas depois.
+8. Encerramento. A licenca termina automaticamente se voce violar estes termos.

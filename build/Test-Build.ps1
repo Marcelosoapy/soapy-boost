@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Licensing', 'Updater') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'Licensing', 'Updater') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -58,6 +58,15 @@ try {
         if ((Read-ABLicenseToken $env:SB_TEST_TOKEN).Valid) { Ok 'aceita código assinado de teste' } else { Bad "código de teste recusado: $((Read-ABLicenseToken $env:SB_TEST_TOKEN).Reason)" }
     }
 } catch { Bad "Licença: $($_.Exception.Message)" }
+
+Write-Host '6) Driver e BIOS (informativo: o servidor de testes não tem GPU)'
+try { Write-Host "  NVIDIA presente: $(Test-ABNvidiaPresent)"; Ok 'NVAPI carregada sem erros' } catch { Bad "NVAPI: $($_.Exception.Message)" }
+try {
+    $Global:ABInfo = Get-ABSystemInfo
+    $rep = Get-ABBiosReport
+    Ok "BIOS: $($rep.Vendor.Name), $(@($rep.Checks).Count) verificações"
+    foreach ($c in $rep.Checks) { Write-Host "       [$($c.Status)] $($c.Title)" }
+} catch { Write-Host "  AVISO BIOS: $($_.Exception.Message) $($_.ScriptStackTrace)" -ForegroundColor Yellow }
 
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green
