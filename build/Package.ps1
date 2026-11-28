@@ -31,7 +31,15 @@ Set-Content -Path (Join-Path $stage 'version.txt') -Value $Version -Encoding ASC
 if (-not (Test-Path (Join-Path $stage 'Soapy Boost.exe'))) { throw 'Executável não foi gerado.' }
 
 $zip = Join-Path $dist 'SoapyBoost.zip'
-Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
+# zip com barras normais (o Compress-Archive do PS 5.1 grava '\' e alguns extratores reclamam)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$fs = [IO.File]::Open($zip, 'Create')
+$za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+foreach ($f in Get-ChildItem -Path $stage -Recurse -File) {
+    $name = 'Soapy Boost/' + $f.FullName.Substring($stage.Length).TrimStart('\').Replace('\', '/')
+    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $f.FullName, $name, [System.IO.Compression.CompressionLevel]::Optimal)
+}
+$za.Dispose(); $fs.Dispose()
 $sha = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
 
 $latest = [ordered]@{
@@ -41,5 +49,5 @@ $latest = [ordered]@{
     notes   = $Notes
     date    = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
-ConvertTo-Json -InputObject $latest | Set-Content -Path (Join-Path $dist 'latest.json') -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $dist 'latest.json'), (ConvertTo-Json -InputObject $latest), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "Pacote $Version pronto: $zip ($([math]::Round((Get-Item $zip).Length / 1KB)) KB) sha256=$sha"

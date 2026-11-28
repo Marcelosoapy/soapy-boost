@@ -22,7 +22,9 @@ function ConvertTo-ABVersion([string]$s) {
 # Consulta o latest.json publicado (roda em segundo plano)
 function Get-ABLatestRelease {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $j = Invoke-RestMethod -Uri $Global:AB_Config.UpdateUrl -Headers @{ 'User-Agent' = 'SoapyBoost' } -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+    $raw = Invoke-WebRequest -Uri $Global:AB_Config.UpdateUrl -Headers @{ 'User-Agent' = 'SoapyBoost' } -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+    $txt = $(if ($raw.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw.Content) } else { [string]$raw.Content })
+    $j = $txt.TrimStart([char]0xFEFF) | ConvertFrom-Json
     $cur = Get-ABAppVersion
     return [pscustomobject]@{
         Current = $cur; Latest = [string]$j.version; Url = [string]$j.url; Sha256 = [string]$j.sha256
