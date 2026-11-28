@@ -1,0 +1,65 @@
+﻿# =====================================================================
+#  Soapy Boost — Atualização automática
+#  A cada commit na branch main, o GitHub Actions publica uma release com
+#  SoapyBoost.zip + latest.json. O app confere o latest.json, avisa o cliente,
+#  baixa, confere o SHA-256 e aplica sem reinstalar.
+# =====================================================================
+
+$Global:AB_UpdateDir = Join-Path $Global:AB_Data 'update'
+
+function Get-ABAppVersion {
+    $f = Join-Path $Global:AB_Root 'version.txt'
+    if (Test-Path $f) { $v = (Get-Content -Path $f -Raw).Trim(); if ($v) { return $v } }
+    return $Global:AB_Version
+}
+
+function ConvertTo-ABVersion([string]$s) {
+    $v = $null
+    if ([version]::TryParse(($s -replace '[^\d\.]', ''), [ref]$v)) { return $v }
+    return [version]'0.0.0'
+}
+
+# Consulta o latest.json publicado (roda em segundo plano)
+function Get-ABLatestRelease {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $j = Invoke-RestMethod -Uri $Global:AB_Config.UpdateUrl -Headers @{ 'User-Agent' = 'SoapyBoost' } -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+    $cur = Get-ABAppVersion
+    return [pscustomobject]@{
+        Current = $cur; Latest = [string]$j.version; Url = [string]$j.url; Sha256 = [string]$j.sha256
+        Notes = [string]$j.notes; Date = [string]$j.date
+        Newer = ((ConvertTo-ABVersion ([string]$j.version)) -gt (ConvertTo-ABVersion $cur))
+    }
+}
+
+# Baixa, confere e prepara a atualização (roda em segundo plano)
+function Save-ABUpdate($Info) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    if (Test-Path $Global:AB_UpdateDir) { Remove-Item -Path $Global:AB_UpdateDir -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Path $Global:AB_UpdateDir -Force | Out-Null
+    $zip = Join-Path $Global:AB_UpdateDir 'SoapyBoost.zip'
+    Invoke-WebRequest -Uri $Info.Url -OutFile $zip -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+    $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
+    if ($Info.Sha256 -and $hash -ne $Info.Sha256.ToUpperInvariant()) {
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        throw 'O arquivo baixado não confere com a assinatura (SHA-256). Atualização cancelada por segurança.'
+    }
+    $stage = Join-Path $Global:AB_UpdateDir 'staged'
+    Expand-Archive -Path $zip -DestinationPath $stage -Force
+    $src = $stage
+    $inner = @(Get-ChildItem -Path $stage -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SoapyBoost.ps1') })
+    if ($inner.Count) { $src = $inner[0].FullName }
+    if (-not (Test-Path (Join-Path $src 'SoapyBoost.ps1'))) { throw 'Pacote de atualização incompleto.' }
+    $pending = @{ Version = $Info.Latest; Source = $src; Target = $Global:AB_Root }
+    ConvertTo-Json -InputObject $pending | Set-Content -Path (Join-Path $Global:AB_UpdateDir 'pending.json') -Encoding UTF8
+    Write-ABLog "Atualização $($Info.Latest) baixada e conferida."
+    return 'OK'
+}
+
+# Fecha o app e aplica a atualização com um script separado
+function Start-ABApplyUpdate {
+    $script = Join-Path $Global:AB_Root 'src\Apply-Update.ps1'
+    $tmp = Join-Path $env:TEMP 'SoapyBoost-Apply-Update.ps1'
+    Copy-Item -Path $script -Destination $tmp -Force
+    $argLine = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$tmp`" -WaitPid $PID -Pending `"$(Join-Path $Global:AB_UpdateDir 'pending.json')`""
+    Start-Process -FilePath "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argLine -WindowStyle Hidden
+}

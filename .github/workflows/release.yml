@@ -1,0 +1,53 @@
+name: Release
+
+# Cada commit na main vira uma versão nova: testa, gera o .exe, publica a release
+# e o app de todos os clientes avisa que há atualização.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.gitignore']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versão
+        id: ver
+        shell: pwsh
+        run: |
+          $base = (Get-Content VERSION -Raw).Trim()
+          $v = "$base.${{ github.run_number }}"
+          $msg = (git log -1 --pretty=%B).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          $notes = ($msg -split "`n" | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session):' }) -join "`n"
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.txt", $notes.Trim())
+          Write-Host "Versão $v"
+
+      - name: Testes (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Test-Build.ps1
+
+      - name: Gerar pacote e executável
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Package.ps1 -Version "${{ steps.ver.outputs.version }}" -NotesFile "$env:RUNNER_TEMP\notes.txt" -Repo "${{ github.repository }}"
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Soapy Boost ${{ steps.ver.outputs.version }}
+          body_path: ${{ runner.temp }}/notes.txt
+          make_latest: true
+          files: |
+            dist/SoapyBoost.zip
+            dist/latest.json
