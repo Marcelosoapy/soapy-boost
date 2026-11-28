@@ -1195,12 +1195,12 @@ function Initialize-ABWindow {
     if ($ws -and [double]$ws.W -ge $w.MinWidth -and [double]$ws.H -ge $w.MinHeight) {
         $vl = [System.Windows.SystemParameters]::VirtualScreenLeft; $vt = [System.Windows.SystemParameters]::VirtualScreenTop
         $vw = [System.Windows.SystemParameters]::VirtualScreenWidth; $vh = [System.Windows.SystemParameters]::VirtualScreenHeight
-        $W = [math]::Min([double]$ws.W, $vw); $H = [math]::Min([double]$ws.H, $vh)
-        $L = [double]$ws.L; $T = [double]$ws.T
-        if ($L -ge $vl - 50 -and $T -ge $vt - 10 -and ($L + 120) -le ($vl + $vw) -and ($T + 60) -le ($vt + $vh)) {
-            $w.WindowStartupLocation = 'Manual'; $w.Left = $L; $w.Top = $T
+        $newW = [math]::Min([double]$ws.W, $vw); $newH = [math]::Min([double]$ws.H, $vh)
+        $newL = [double]$ws.L; $newT = [double]$ws.T
+        if ($newL -ge $vl - 50 -and $newT -ge $vt - 10 -and ($newL + 120) -le ($vl + $vw) -and ($newT + 60) -le ($vt + $vh)) {
+            $w.WindowStartupLocation = 'Manual'; $w.Left = $newL; $w.Top = $newT
         }
-        $w.Width = $W; $w.Height = $H
+        $w.Width = $newW; $w.Height = $newH
     } else { $w.Width = $fitW; $w.Height = $fitH }
 
     $Global:ABZoom = 1.0
