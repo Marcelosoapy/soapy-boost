@@ -98,7 +98,7 @@ Add-ABTweak @{
     Revert = {
         if (Get-ABState 'PWR_OVERLAY') { powercfg /overlaysetactive OVERLAY_SCHEME_NONE 2>$null | Out-Null; Remove-ABState 'PWR_OVERLAY' }
         $prev = Get-ABState 'PWR_PREV'; $g = Get-ABState 'PWR_AURORA'
-        if (-not $prev -or $prev -eq $g) { $prev = '381b4222-f694-41f0-9685-ff5bb260df2e' }
+        if (-not $prev -or $prev -eq $g -or $prev -match 'e9a42b02-d5df-448d-aa00-03f14749eb61|8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') { $prev = '381b4222-f694-41f0-9685-ff5bb260df2e' }
         powercfg -setactive $prev | Out-Null
         if ($g) { powercfg -delete $g 2>$null | Out-Null; Remove-ABState 'PWR_AURORA' }
         Remove-ABState 'PWR_PREV'
@@ -211,7 +211,7 @@ Add-ABTweak @{
     Desc = 'A própria GPU passa a gerenciar sua fila de trabalho, em vez da CPU.'
     Gain = 'Menos uso de CPU e latência um pouco menor. Obrigatório para o DLSS Frame Generation (RTX 40/50).'
     Warn = 'Em GPUs antigas (GTX 900 ou anterior) ou drivers antigos pode causar stutter — se notar, desligue.'
-    Reg = @( @{ P = 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'; N = 'HwSchMode'; V = 2 } )
+    Reg = @( @{ P = 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'; N = 'HwSchMode'; V = 2; Off = 1 } )
     Check = {
         param($i)
         $g = @($i.GPUs | Where-Object { -not $_.Integrated }) | Select-Object -First 1
@@ -246,7 +246,7 @@ Add-ABTweak @{
 }
 
 function Set-ABDxGlobal {
-    param([string]$Key, [string]$Val)
+    param([string]$Key, [string]$Val, [switch]$NoBackup)
     $p = 'HKCU\Software\Microsoft\DirectX\UserGpuPreferences'; $n = 'DirectXUserGlobalSettings'
     $cur = Get-ABReg $p $n
     $s = $(if ($cur) { [string]$cur.Value } else { '' })
@@ -254,7 +254,7 @@ function Set-ABDxGlobal {
     foreach ($kv in ($s -split ';')) { if ($kv -match '^\s*([^=]+)=(.*)$') { $parts[$matches[1]] = $matches[2] } }
     $parts[$Key] = $Val
     $new = (($parts.Keys | ForEach-Object { "$_=$($parts[$_])" }) -join ';') + ';'
-    Set-ABReg $p $n 'String' $new
+    if ($NoBackup) { Write-ABRegRaw $p $n 'String' $new } else { Set-ABReg $p $n 'String' $new }
 }
 
 Add-ABTweak @{
@@ -264,7 +264,11 @@ Add-ABTweak @{
     Gain = 'Latência equivalente à tela cheia exclusiva, Alt+Tab instantâneo e suporte a G-Sync/FreeSync em janela.'
     Warn = 'Raros jogos antigos com overlays muito velhos podem apresentar problemas — basta desligar.'
     Apply = { Set-ABDxGlobal 'SwapEffectUpgradeEnable' '1' }
-    Revert = { Restore-ABReg 'HKCU\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $null }
+    Revert = {
+        Restore-ABReg 'HKCU\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $null
+        # se já vinha ligado no Windows, desliga de verdade (sem criar novo backup)
+        Set-ABDxGlobal 'SwapEffectUpgradeEnable' '0' -NoBackup
+    }
     Test = { $c = Get-ABReg 'HKCU\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings'; [bool]($c -and ([string]$c.Value -match 'SwapEffectUpgradeEnable=1')) }
 }
 
@@ -275,9 +279,9 @@ Add-ABTweak @{
     Gain = 'Pode reduzir input lag e stutter em jogos DirectX 9/11 mais antigos.'
     Warn = 'No Windows 10/11 atual a tela cheia otimizada costuma ter a mesma latência e um Alt+Tab muito mais rápido. Teste com e sem — o resultado varia por jogo.'
     Reg = @(
-        @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehaviorMode'; V = 2 }
+        @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehaviorMode'; V = 2; Off = 0 }
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_HonorUserFSEBehaviorMode'; V = 1 }
-        @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehavior'; V = 2 }
+        @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehavior'; V = 2; Off = 0 }
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_DXGIHonorFSEWindowsCompatible'; V = 1 }
     )
 }

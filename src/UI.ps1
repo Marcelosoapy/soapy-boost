@@ -325,10 +325,18 @@ function Complete-ABToggle($sw, [bool]$want) {
     Update-ABUI
     $r = Invoke-ABTweak $t -Revert:(-not $want)
     $Global:Win.Cursor = $null
+    if ($r.Ok -and -not $want -and (Test-ABTweak $t)) {
+        # o sistema continua com a opção ativa (é o padrão do Windows ou algo a religou)
+        $sw.IsChecked = $true
+        Set-ABCardState $sw.DataContext $true
+        Show-ABToast "$($t.Title): essa configuração já é o padrão do seu Windows, então não há o que desligar." 'warn'
+        Set-ABStatus 'Pronto'
+        return
+    }
     if ($r.Ok) {
         $sw.IsChecked = $want
         Set-ABCardState $sw.DataContext $want
-        $msg = $(if ($want) { "✔  $($t.Title): aplicado." } else { "↩  $($t.Title): revertido ao valor original." })
+        $msg = $(if ($want) { "✔  $($t.Title): aplicado." } else { "↩  $($t.Title): desligado." })
         if ($t.Reboot) { $msg += ' Reinicie o PC para o efeito completo.'; $Global:ABNeedReboot = $true }
         Show-ABToast $msg 'ok'
         Set-ABStatus 'Pronto'

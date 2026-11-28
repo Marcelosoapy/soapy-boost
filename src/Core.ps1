@@ -451,6 +451,15 @@ function Add-ABHistory([string]$Id, [string]$Action, [string]$Title) {
 }
 
 # $true = otimização está ativa no PC
+# Valor que deixa a opção DESLIGADA: 'Off' explícito, senão o padrão do Windows (D), senão o inverso de 0/1
+function Get-ABRegOffValue($r) {
+    if ($r.ContainsKey('Off')) { return $r.Off }
+    if ($r.ContainsKey('D') -and $null -ne $r.D -and [string]$r.D -ne [string]$r.V) { return $r.D }
+    if ([string]$r.V -eq '1') { return $(if ($r.T -eq 'String') { '0' } else { 0 }) }
+    if ([string]$r.V -eq '0') { return $(if ($r.T -eq 'String') { '1' } else { 1 }) }
+    return $null
+}
+
 function Test-ABTweak {
     param($T)
     try {
@@ -486,6 +495,15 @@ function Invoke-ABTweak {
             foreach ($r in $T.Reg) { Restore-ABReg $r.P $r.N $r }
             foreach ($s in $T.Svc) { Restore-ABService $s.N $s }
             foreach ($p in $T.Pwr) { Restore-ABPower $p.Sub $p.S $p }
+            # O Windows já vinha com a opção ligada? Restaurar o original não desliga nada:
+            # grava o valor de "desligado" para o botão refletir o que o usuário pediu.
+            if ($T.Reg -and (Test-ABTweak $T)) {
+                foreach ($r in $T.Reg) {
+                    $off = Get-ABRegOffValue $r
+                    if ($null -ne $off) { Write-ABRegRaw $r.P $r.N $(if ($r.T) { $r.T } else { 'DWord' }) $off }
+                }
+                Write-ABLog "Desligado explicitamente (já vinha ativo no Windows): $($T.Title)"
+            }
             Remove-ABState "APPLIED|$($T.Id)"
             Add-ABHistory $T.Id 'revert' $T.Title
             Write-ABLog "Revertido: $($T.Title)"
