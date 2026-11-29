@@ -821,7 +821,7 @@ function Update-ABBenchCompare {
     $srows = @(
         @('GPU — uso médio (%)', 'GpuAvg', $null, '{0:N0}'), @('GPU — temperatura máx. (°C)', 'GpuTempMax', $false, '{0:N0}'),
         @('CPU — uso médio (%)', 'CpuAvg', $null, '{0:N0}'), @('CPU — clock médio (MHz)', 'CpuClockAvg', $true, '{0:N0}'),
-        @('CPU — limite de clock máx. (%)', 'CpuLimitMax', $false, '{0:N0}'), @('VRAM máx. (GB)', 'VramMax', $null, '{0:N1}')
+        @('CPU — maior redução de clock (%)', 'CpuLimitMax', $false, '{0:N0}'), @('VRAM máx. (GB)', 'VramMax', $null, '{0:N1}')
     )
     $x = "<Grid Margin='0,0,0,6'><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='140'/><ColumnDefinition Width='140'/><ColumnDefinition Width='130'/></Grid.ColumnDefinitions><TextBlock Text='Métrica' Foreground='#7E879C' FontSize='12'/><TextBlock Grid.Column='1' Text='A' Foreground='#A78BFA' FontSize='12' FontWeight='SemiBold' HorizontalAlignment='Right'/><TextBlock Grid.Column='2' Text='B' Foreground='#22D3EE' FontSize='12' FontWeight='SemiBold' HorizontalAlignment='Right'/><TextBlock Grid.Column='3' Text='Diferença' Foreground='#7E879C' FontSize='12' HorizontalAlignment='Right'/></Grid>"
     $all = @(); foreach ($r in $rows) { $all += , @($r[0], $r[1], $r[2], $r[3], $false) }; foreach ($r in $srows) { $all += , @($r[0], $r[1], $r[2], $r[3], $true) }
@@ -996,7 +996,7 @@ function Update-ABMonitor {
         $u.V.Text = $(if ($k -eq 'CpuClock') { Format-ABNum $s.$k '{0:N0} MHz' } else { Format-ABNum $s.$k ('{0:N0} ' + $m[1]) })
         Update-ABSpark $u $h ([double]$m[2])
     }
-    $Global:ABMonUi.CpuUsage.S.Text = "limite de clock: $(Format-ABNum $s.CpuLimit '{0:N0}%' '—')"
+    $Global:ABMonUi.CpuUsage.S.Text = $(if ([double]::IsNaN($s.CpuLimit)) { 'limite de clock: —' } elseif ($s.CpuLimit -lt 1) { 'clock livre (sem limite)' } else { "clock reduzido em $([math]::Round($s.CpuLimit))%" })
     $Global:ABMonUi.CpuClock.S.Text = $(if ($Global:ABSens.Base) { "base $([math]::Round($Global:ABSens.Base)) MHz" } else { ' ' })
     $Global:ABMonUi.CpuTemp.S.Text = $(if ([double]::IsNaN($s.CpuTemp)) { 'sensor ACPI indisponível neste PC' } else { 'zona térmica ACPI (aproximada)' })
     $Global:ABMonUi.GpuUsage.S.Text = "VRAM em uso: $(Format-ABNum $s.VramGB '{0:N1} GB')$(if (-not [double]::IsNaN($s.GpuClock)) { "  ·  $([math]::Round($s.GpuClock)) MHz" })"
@@ -1007,7 +1007,7 @@ function Update-ABMonitor {
         $Global:ABMonUi[$k].V.Foreground = B $(if ([double]::IsNaN($v)) { '#FFFFFF' } elseif ($v -ge 90) { '#FF5C7A' } elseif ($v -ge 80) { '#FFB547' } else { '#FFFFFF' })
     }
     $al = @()
-    if (-not [double]::IsNaN($s.CpuLimit) -and $s.CpuLimit -ge 10) { $al += "⚠  A CPU está com o clock limitado em $([math]::Round($s.CpuLimit))% (temperatura, energia ou plano de energia)." }
+    if (-not [double]::IsNaN($s.CpuLimit) -and $s.CpuLimit -ge 10) { $al += "⚠  A CPU está com o clock reduzido em $([math]::Round($s.CpuLimit))% (temperatura, limite de energia ou plano de energia)." }
     if (-not [double]::IsNaN($s.GpuTemp) -and $s.GpuTemp -ge 85) { $al += "⚠  GPU a $([math]::Round($s.GpuTemp)) °C — perto do limite em que ela reduz o clock." }
     if (-not [double]::IsNaN($s.CpuTemp) -and $s.CpuTemp -ge 90) { $al += "⚠  CPU a $([math]::Round($s.CpuTemp)) °C — risco de thermal throttling." }
     if ($s.RamPct -ge 88) { $al += "⚠  RAM em $([math]::Round($s.RamPct))%: feche programas ou use a limpeza de RAM. Acima de ~90% surgem travadas." }

@@ -173,7 +173,7 @@ function Get-ABBenchVerdict($r, $hz) {
         if ($s.GpuAvg -ge 90) { $v += "GPU em $($s.GpuAvg)% de uso médio: o limite é a placa de vídeo (é o normal em jogos pesados). Para mais FPS, use DLSS/FSR/XeSS ou reduza sombras, volumétricos e ray tracing." }
         elseif ($s.GpuAvg -lt 75) { $v += "GPU ociosa (só $($s.GpuAvg)% de uso médio): provável gargalo de CPU, RAM ou limitador de FPS. Ative a Sessão de jogo, confira XMP/EXPO, feche apps em segundo plano. Observação: o uso total de CPU pode parecer baixo mesmo com 1 núcleo no limite." }
     }
-    if ($s -and $null -ne $s.CpuLimitMax -and $s.CpuLimitMax -ge 10) { $v += "A CPU reduziu o clock durante o teste (limite térmico ou de energia de até $($s.CpuLimitMax)%). Verifique refrigeração, poeira, pasta térmica e plano de energia." }
+    if ($s -and $null -ne $s.CpuLimitMax -and $s.CpuLimitMax -ge 10) { $v += "A CPU reduziu o clock durante o teste (redução de até $($s.CpuLimitMax)% por temperatura ou limite de energia). Verifique refrigeração, poeira, pasta térmica e plano de energia." }
     if ($s -and $null -ne $s.GpuTempMax -and $s.GpuTempMax -ge 85) { $v += "GPU chegou a $($s.GpuTempMax) °C: a placa pode reduzir o clock. Melhore o fluxo de ar ou ajuste a curva da ventoinha." }
     if ($r.StuttersPerMin -ge 10) { $v += "Muitos engasgos ($($r.StuttersPerMin)/min). Causas comuns: compilação de shaders, VRAM cheia (baixe texturas), jogo em HD mecânico ou apps de fundo." }
     if ($hz -and [math]::Abs($r.AvgFps - $hz) -le 3 -and $r.StdDev -lt 1.5) { $v += "O FPS parece travado em ~$hz (V-Sync ou limitador). Ao comparar otimizações, olhe o 1% low e os engasgos — o FPS médio vai ficar igual." }

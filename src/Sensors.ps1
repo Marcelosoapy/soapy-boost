@@ -203,7 +203,9 @@ function Read-ABSensors {
         Time = Get-Date
         CpuUsage = $util
         CpuClock = $(if ($s.Base -and -not [double]::IsNaN($perf)) { $s.Base * $perf / 100 } else { $nan })
-        CpuLimit = $p.Get($i.Limit, 0)
+        # "% Performance Limit" = quanto da performance nominal a CPU pode entregar (100 = sem limite).
+        # Guardamos quanto ela está REDUZIDA: 0 = livre, 30 = clock 30% abaixo do normal.
+        CpuLimit = $(if ([double]::IsNaN(($lim = $p.Get($i.Limit, 0)))) { [double]::NaN } else { [math]::Max(0, 100 - $lim) })
         CpuTemp = $cpuTemp
         GpuUsage = $gpu
         VramGB = $(if ([double]::IsNaN($vram)) { $nan } else { $vram / 1GB })
