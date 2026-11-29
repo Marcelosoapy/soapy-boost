@@ -869,6 +869,7 @@ function Update-ABBenchCompare {
         $vt = ($v | ForEach-Object { "•  $_" }) -join "`n"
         [void]$out.Children.Add((New-ABElement "<Border Margin='0,18,0,0' Padding='14,12' CornerRadius='10' Background='#0F22D3EE' BorderBrush='#3322D3EE' BorderThickness='1'><StackPanel><TextBlock Text='Diagnóstico do teste B' Foreground='#22D3EE' FontWeight='SemiBold'/><TextBlock Text='$(X $vt)' Style='{DynamicResource Body}' Margin='0,6,0,0'/></StackPanel></Border>"))
     }
+    if ($a) { Add-ABShareButton $out $a $b }
 }
 
 function New-ABChart($runs, $colors) {

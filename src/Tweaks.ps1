@@ -35,6 +35,15 @@ $Global:ABCategories = @(
        Sub = 'Saúde do driver, correções de travamentos e reinstalação limpa'
        Extra = @('gpu_wu_drivers', 'gpu_mpo', 'gpu_hags')
        Intro = 'Boa parte dos problemas com placas Radeon não é a placa: é o driver. Os campeões são o Windows trocando o driver do Adrenalin por um genérico, versões incompatíveis entre Adrenalin e driver, "driver timeout" (tela preta) por overclock/undervolt instável, MPO e economia de energia do PCIe. Esta central analisa o seu PC, mostra o que encontrou e corrige com um clique.' }
+    @{ Id = 'gameprofiles'; Title = 'Perfis por jogo'; Glyph = [string][char]0xE7FC
+       Sub = 'CS2, Fortnite, Valorant, LoL, Warzone e Apex no modo competitivo'
+       Intro = '' }
+    @{ Id = 'focus'; Title = 'Antes da partida'; Glyph = [string][char]0xE7E8
+       Sub = 'Fecha o que pesa com um clique ou Ctrl+Alt+G'
+       Intro = '' }
+    @{ Id = 'health'; Title = 'Saúde do PC'; Glyph = [string][char]0xE95E
+       Sub = 'Drivers, discos, temperatura e manutenção automática'
+       Intro = '' }
     @{ Id = 'driver'; Title = 'Painel do driver'; Glyph = [string][char]0xE7F4
        Sub = 'NVIDIA e AMD Adrenalin direto no Soapy Boost'
        Intro = '' }

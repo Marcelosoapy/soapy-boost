@@ -159,6 +159,9 @@ function Show-ABPage([string]$Id) {
             'account'  { Build-ABAccountPage }
             'driver'   { Build-ABDriverPage }
             'bios'     { Build-ABBiosPage }
+            'gameprofiles' { Build-ABGameProfilesPage }
+            'focus'    { Build-ABFocusPage }
+            'health'   { Build-ABHealthPage }
             default    { Build-ABCategoryPage $cat }
         }
     } catch {
@@ -573,6 +576,7 @@ function Build-ABCategoryPage($cat) {
     Add-ABPage (New-ABIntroCard $cat)
     if ($cat.Id -eq 'storage') { Add-ABStorageOverview }
     if ($cat.Id -eq 'amd') { Add-ABGpuHealthSection }
+    if ($cat.Id -eq 'network') { Add-ABNetTestSection }
 
     $tweaks  = @($Global:ABTweaks | Where-Object { $_.Cat -eq $cat.Id })
     $toggles = @($tweaks | Where-Object { $_.Kind -eq 'Toggle' })
@@ -1275,7 +1279,7 @@ function Start-ABApp {
     Write-ABLog "Soapy Boost $($Global:AB_Version) iniciado (build $($Global:AB_Build))"
 
     $Global:Win.Add_Closed({
-        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
+        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
         try { Stop-ABSensors } catch {}
         foreach ($j in @($Global:ABJobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
     })
@@ -1283,6 +1287,8 @@ function Start-ABApp {
 
     Initialize-ABWindow
     Initialize-ABUpdater
+    Initialize-ABTray
+    Initialize-ABTempRecorder
     Initialize-ABShortcuts
     [void]$Global:Win.ShowDialog()
 }

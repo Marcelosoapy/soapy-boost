@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'Licensing', 'Updater') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Licensing', 'Updater') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -58,6 +58,22 @@ try {
         if ((Read-ABLicenseToken $env:SB_TEST_TOKEN).Valid) { Ok 'aceita código assinado de teste' } else { Bad "código de teste recusado: $((Read-ABLicenseToken $env:SB_TEST_TOKEN).Reason)" }
     }
 } catch { Bad "Licença: $($_.Exception.Message)" }
+
+Write-Host '5b) Editor de configuração de jogos'
+try {
+    $tmp = Join-Path $env:TEMP 'sb-test-video.txt'
+    [IO.File]::WriteAllText($tmp, "`"video.cfg`"`r`n{`r`n`t`"setting.mat_vsync`"`t`t`"1`"`r`n`t`"setting.r_low_latency`"`t`t`"0`"`r`n}`r`n", (New-Object Text.UTF8Encoding($false)))
+    $ch = @(Set-ABConfigValues $tmp 'vdf' ([ordered]@{ 'setting.mat_vsync' = '0'; 'setting.r_low_latency' = '1'; 'setting.inexistente' = '5' }))
+    $t = Get-Content $tmp -Raw
+    if ($ch.Count -eq 2 -and $t -match '"setting.mat_vsync"\s+"0"' -and $t -match '"setting.r_low_latency"\s+"1"' -and $t -notmatch 'inexistente') { Ok 'VDF: altera só chaves existentes' } else { Bad "VDF: resultado inesperado ($($ch.Count)) $t" }
+    $ini = Join-Path $env:TEMP 'sb-test.ini'
+    [IO.File]::WriteAllText($ini, "[ScalabilityGroups]`r`nsg.ShadowQuality=3`r`nbUseVSync=True`r`n", (New-Object Text.UnicodeEncoding($false, $true)))
+    $ch = @(Set-ABConfigValues $ini 'ini' ([ordered]@{ 'sg.ShadowQuality' = '0'; 'bUseVSync' = 'False'; 'Nada' = '1' }))
+    $r = Read-ABTextFile $ini
+    if ($ch.Count -eq 2 -and $r.Text -match 'sg.ShadowQuality=0' -and $r.Text -match 'bUseVSync=False' -and $r.Encoding.WebName -eq 'utf-16') { Ok 'INI: altera e preserva a codificação' } else { Bad "INI: resultado inesperado ($($ch.Count), $($r.Encoding.WebName))" }
+    Remove-Item $tmp, $ini -Force -ErrorAction SilentlyContinue
+} catch { Bad "Editor de configuração: $($_.Exception.Message)" }
+try { $d = @(Get-ABDiskHealth); Ok "Saúde dos discos: $($d.Count) disco(s)" } catch { Write-Host "  AVISO discos: $($_.Exception.Message)" -ForegroundColor Yellow }
 
 Write-Host '6) Driver e BIOS (informativo: o servidor de testes não tem GPU)'
 try { Write-Host "  NVIDIA presente: $(Test-ABNvidiaPresent)"; Ok 'NVAPI carregada sem erros' } catch { Bad "NVAPI: $($_.Exception.Message)" }

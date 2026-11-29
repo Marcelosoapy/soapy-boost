@@ -107,6 +107,12 @@ function Build-ABAccountPage {
         @('Central AMD Radeon', 'Diagnóstico', 'Completa'),
         @('Painel do driver NVIDIA / AMD', 'Ver', 'Alterar'),
         @('Guia da BIOS para a sua placa-mãe', '✔', '✔'),
+        @('Perfis por jogo (CS2, Fortnite...)', 'Guias', 'Aplica sozinho'),
+        @('Modo «antes da partida» + Ctrl+Alt+G', '✔', '✔ + libera RAM'),
+        @('Teste de rede e DNS mais rápido', '✔', '✔'),
+        @('Saúde do PC (drivers, discos, temperatura)', '✔', '✔'),
+        @('Manutenção automática semanal', '—', '✔'),
+        @('Imagem do benchmark para compartilhar', '✔', '✔'),
         @('Exportar / importar configuração', '—', '✔'),
         @('Backup e desfazer tudo', '✔', '✔')
     )

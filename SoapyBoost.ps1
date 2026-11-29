@@ -37,12 +37,17 @@ try {
     . (Join-Path $PSScriptRoot 'src\Profiles.ps1')
     . (Join-Path $PSScriptRoot 'src\Drivers.ps1')
     . (Join-Path $PSScriptRoot 'src\Bios.ps1')
+    . (Join-Path $PSScriptRoot 'src\GameProfiles.ps1')
+    . (Join-Path $PSScriptRoot 'src\Network.ps1')
+    . (Join-Path $PSScriptRoot 'src\Focus.ps1')
+    . (Join-Path $PSScriptRoot 'src\Health.ps1')
     . (Join-Path $PSScriptRoot 'src\Licensing.ps1')
     . (Join-Path $PSScriptRoot 'src\Updater.ps1')
     . (Join-Path $PSScriptRoot 'src\UI.ps1')
     . (Join-Path $PSScriptRoot 'src\UI2.ps1')
     . (Join-Path $PSScriptRoot 'src\UI3.ps1')
     . (Join-Path $PSScriptRoot 'src\UI4.ps1')
+    . (Join-Path $PSScriptRoot 'src\UI5.ps1')
     Start-ABApp
 } catch {
     $msg = "O Soapy Boost encontrou um erro ao iniciar:`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)"
