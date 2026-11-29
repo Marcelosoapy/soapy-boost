@@ -2,7 +2,7 @@
 #  Soapy Boost — Interface: Painel do driver (NVIDIA / AMD) e BIOS
 # =====================================================================
 
-function New-ABInfoCard([string]$Title, [string]$Text, [string]$Color = '#22D3EE') {
+function New-ABNoteCard([string]$Title, [string]$Text, [string]$Color = '#22D3EE') {
     return New-ABElement @"
 <Border Style="{DynamicResource Card}" BorderBrush="#44$($Color.Substring(1))">
   <StackPanel>
@@ -48,7 +48,7 @@ function Build-ABDriverPage {
     $hasNv = @($gpus | Where-Object { $_.Vendor -eq 'NVIDIA' }).Count -gt 0
     $hasAmd = @($gpus | Where-Object { $_.Vendor -eq 'AMD' }).Count -gt 0
 
-    Add-ABPage (New-ABInfoCard 'Configure a placa de vídeo sem abrir o painel do fabricante' "O Soapy Boost lê e altera as configurações GLOBAIS do driver pelas APIs oficiais (NVIDIA: NVAPI; AMD: ADLX). O que você muda aqui aparece igual no Painel de Controle NVIDIA ou no AMD Software. Configurações por jogo continuam valendo por cima das globais. Os valores originais ficam salvos e podem ser restaurados com um clique." '#8B5CF6')
+    Add-ABPage (New-ABNoteCard 'Configure a placa de vídeo sem abrir o painel do fabricante' "O Soapy Boost lê e altera as configurações GLOBAIS do driver pelas APIs oficiais (NVIDIA: NVAPI; AMD: ADLX). O que você muda aqui aparece igual no Painel de Controle NVIDIA ou no AMD Software. Configurações por jogo continuam valendo por cima das globais. Os valores originais ficam salvos e podem ser restaurados com um clique." '#8B5CF6')
     if (-not (Test-ABPro)) {
         $up = New-ABElement "<Border Style='{DynamicResource Card}' BorderBrush='#66FACC15'><WrapPanel><TextBlock Style='{DynamicResource Body}' VerticalAlignment='Center' Margin='0,0,14,6' Text='No plano Grátis você vê como o driver está configurado. Alterar pelo Soapy Boost é do plano Pro.'/><Button x:Name='U' Style='{DynamicResource PrimaryButton}' Content='✨  Desbloquear no Pro' Margin='0,0,0,6'/></WrapPanel></Border>"
         $up.FindName('U').Add_Click({ Show-ABUpgrade 'Painel do driver de vídeo' })
@@ -57,18 +57,18 @@ function Build-ABDriverPage {
     if ($hasNv) { Add-ABNvidiaSection }
     if ($hasAmd) { Add-ABAmdSection }
     if (-not $hasNv -and -not $hasAmd) {
-        Add-ABPage (New-ABInfoCard 'Nenhuma placa NVIDIA ou AMD encontrada' "Placa detectada: $((@($i.GPUs) | ForEach-Object { $_.Name }) -join ', '). Para gráficos Intel, use o app Intel Graphics Software; as otimizações do Windows nas outras abas continuam valendo." '#FFB547')
+        Add-ABPage (New-ABNoteCard 'Nenhuma placa NVIDIA ou AMD encontrada' "Placa detectada: $((@($i.GPUs) | ForEach-Object { $_.Name }) -join ', '). Para gráficos Intel, use o app Intel Graphics Software; as otimizações do Windows nas outras abas continuam valendo." '#FFB547')
     }
 }
 
 function Add-ABNvidiaSection {
     Add-ABSection 'NVIDIA — Configurações 3D globais' 'Equivalente a Painel de Controle NVIDIA > Gerenciar as configurações 3D > Configurações globais'
     if (-not (Test-ABNvidiaPresent)) {
-        Add-ABPage (New-ABInfoCard 'Driver NVIDIA não respondeu' 'Não foi possível conversar com o driver (nvapi64.dll). Instale ou atualize o driver em nvidia.com.br/drivers e abra esta página de novo.' '#FFB547')
+        Add-ABPage (New-ABNoteCard 'Driver NVIDIA não respondeu' 'Não foi possível conversar com o driver (nvapi64.dll). Instale ou atualize o driver em nvidia.com.br/drivers e abra esta página de novo.' '#FFB547')
         return
     }
     try { $state = Get-ABNvState } catch {
-        Add-ABPage (New-ABInfoCard 'Não foi possível ler as configurações NVIDIA' $_.Exception.Message '#FF5C7A'); Write-ABLog "NVAPI: $($_.Exception.Message)" 'ERRO'; return
+        Add-ABPage (New-ABNoteCard 'Não foi possível ler as configurações NVIDIA' $_.Exception.Message '#FF5C7A'); Write-ABLog "NVAPI: $($_.Exception.Message)" 'ERRO'; return
     }
     $hz = [int]$Global:ABInfo.Display.Hz
     foreach ($s in $Global:ABNvSettings) {
@@ -133,12 +133,12 @@ function Add-ABNvidiaSection {
 function Add-ABAmdSection {
     Add-ABSection 'AMD Radeon — Gráficos globais' 'Equivalente a AMD Software: Adrenalin > Jogos > Gráficos > Global'
     if (-not (Test-Path (Get-ABAmdToolPath))) {
-        Add-ABPage (New-ABInfoCard 'Componente AMD ausente' 'Esta instalação não tem o bin\SoapyAmd.exe. Atualize o Soapy Boost em «Minha conta».' '#FFB547'); return
+        Add-ABPage (New-ABNoteCard 'Componente AMD ausente' 'Esta instalação não tem o bin\SoapyAmd.exe. Atualize o Soapy Boost em «Minha conta».' '#FFB547'); return
     }
-    try { $st = Get-ABAmdState } catch { Add-ABPage (New-ABInfoCard 'Não foi possível ler o driver AMD' $_.Exception.Message '#FF5C7A'); return }
-    if (-not $st.ok) { Add-ABPage (New-ABInfoCard 'Driver AMD não respondeu' "$($st.err). Instale ou atualize o AMD Software: Adrenalin Edition em amd.com/pt/support." '#FFB547'); return }
+    try { $st = Get-ABAmdState } catch { Add-ABPage (New-ABNoteCard 'Não foi possível ler o driver AMD' $_.Exception.Message '#FF5C7A'); return }
+    if (-not $st.ok) { Add-ABPage (New-ABNoteCard 'Driver AMD não respondeu' "$($st.err). Instale ou atualize o AMD Software: Adrenalin Edition em amd.com/pt/support." '#FFB547'); return }
     $Global:ABAmdLast = $st
-    Add-ABPage (New-ABInfoCard "Placa: $($st.gpu)" $(if ($st.sam.sup) { "Smart Access Memory: $(if ($st.sam.on) { 'ATIVO ✔' } else { 'desligado — veja a aba BIOS para ativar o Resizable BAR' })" } else { 'Smart Access Memory: não suportado nesta combinação de placa/CPU.' }) '#FF4D4D')
+    Add-ABPage (New-ABNoteCard "Placa: $($st.gpu)" $(if ($st.sam.sup) { "Smart Access Memory: $(if ($st.sam.on) { 'ATIVO ✔' } else { 'desligado — veja a aba BIOS para ativar o Resizable BAR' })" } else { 'Smart Access Memory: não suportado nesta combinação de placa/CPU.' }) '#FF4D4D')
 
     foreach ($s in $Global:ABAmdSettings) {
         $node = $st.($s.Key)
@@ -278,7 +278,7 @@ function Build-ABBiosPage {
     Add-ABPage $head
 
     if ($r.Oem) {
-        Add-ABPage (New-ABInfoCard 'PC de marca ou notebook' 'Nesses equipamentos a BIOS costuma ser simplificada: XMP, Resizable BAR e ajustes de CPU normalmente não aparecem. Os ganhos reais vêm de: manter a BIOS atualizada pelo app do fabricante, usar o modo Desempenho/Turbo do app do fabricante (Armoury Crate, Lenovo Vantage, OMEN Gaming Hub, Alienware Command Center, NitroSense/PredatorSense) e, se houver, ativar o "MUX / GPU dedicada apenas" — que tira a GPU integrada do caminho e dá de 5% a 15% de FPS.' '#FFB547')
+        Add-ABPage (New-ABNoteCard 'PC de marca ou notebook' 'Nesses equipamentos a BIOS costuma ser simplificada: XMP, Resizable BAR e ajustes de CPU normalmente não aparecem. Os ganhos reais vêm de: manter a BIOS atualizada pelo app do fabricante, usar o modo Desempenho/Turbo do app do fabricante (Armoury Crate, Lenovo Vantage, OMEN Gaming Hub, Alienware Command Center, NitroSense/PredatorSense) e, se houver, ativar o "MUX / GPU dedicada apenas" — que tira a GPU integrada do caminho e dá de 5% a 15% de FPS.' '#FFB547')
     }
 
     Add-ABSection 'Diagnóstico da BIOS' 'O que o Soapy Boost encontrou neste PC e como corrigir'
@@ -313,5 +313,5 @@ function Build-ABBiosPage {
         Add-ABPage $card
     }
 
-    Add-ABPage (New-ABInfoCard 'Por que não mudamos a BIOS automaticamente?' 'As opções da BIOS ficam num chip da placa-mãe e cada fabricante usa menus e códigos próprios. Programas que "mexem na BIOS pelo Windows" usam ferramentas restritas dos fabricantes e podem deixar o PC sem ligar. Por segurança, o Soapy Boost detecta o que falta, mostra o caminho exato para a sua placa e reinicia direto na BIOS para você.' '#6AA8FF')
+    Add-ABPage (New-ABNoteCard 'Por que não mudamos a BIOS automaticamente?' 'As opções da BIOS ficam num chip da placa-mãe e cada fabricante usa menus e códigos próprios. Programas que "mexem na BIOS pelo Windows" usam ferramentas restritas dos fabricantes e podem deixar o PC sem ligar. Por segurança, o Soapy Boost detecta o que falta, mostra o caminho exato para a sua placa e reinicia direto na BIOS para você.' '#6AA8FF')
 }
