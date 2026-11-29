@@ -14,6 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Otimizador de PC para jogos")]
 [assembly: AssemblyCompany("Soapy Boost")]
 [assembly: AssemblyCopyright("Soapy Boost")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 [assembly: AssemblyVersion("2.2.0.0")]
 [assembly: AssemblyFileVersion("2.2.0.0")]
 
@@ -35,7 +37,7 @@ static class SoapyLauncher
             ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Sysnative\WindowsPowerShell\v1.0\powershell.exe");
         try
         {
-            ProcessStartInfo si = new ProcessStartInfo(ps, "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File \"" + script + "\"");
+            ProcessStartInfo si = new ProcessStartInfo(ps, "-NoProfile -ExecutionPolicy Bypass -STA -File \"" + script + "\"");
             si.UseShellExecute = false;
             si.CreateNoWindow = true;
             si.WorkingDirectory = dir;
