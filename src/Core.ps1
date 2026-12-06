@@ -479,22 +479,65 @@ function Test-ABTweak {
     } catch { return $false }
 }
 
+# Prova do que está no Windows AGORA para cada item de uma otimização (lido do sistema, não da interface)
+function Get-ABTweakEvidence {
+    param($T)
+    $out = @()
+    foreach ($r in $T.Reg) {
+        $c = Get-ABReg $r.P $r.N
+        $out += [pscustomobject]@{ Kind = 'Registro'; Where = "$($r.P)\$($r.N)"; Expected = [string]$r.V
+            Actual = $(if ($c) { [string](@($c.Value) -join ',') } else { '(não existe)' }); Ok = (Test-ABRegValue $r.P $r.N $r.V); Path = $r.P }
+    }
+    foreach ($sv in $T.Svc) {
+        $c = Get-ABReg "HKLM\SYSTEM\CurrentControlSet\Services\$($sv.N)" 'Start'
+        $mode = $(if ($null -eq $c) { '(serviço não existe neste PC)' } else { switch ([int]$c.Value) { 2 { 'Automatic' } 3 { 'Manual' } 4 { 'Disabled' } default { "código $($c.Value)" } } })
+        $out += [pscustomobject]@{ Kind = 'Serviço'; Where = "Serviço $($sv.N)"; Expected = $sv.S; Actual = $mode; Ok = (Test-ABService $sv.N $sv.S); Path = "HKLM\SYSTEM\CurrentControlSet\Services\$($sv.N)" }
+    }
+    foreach ($pw in $T.Pwr) {
+        $v = Get-ABPowerValue $pw.Sub $pw.S
+        $out += [pscustomobject]@{ Kind = 'Energia'; Where = "Plano de energia ativo ($($pw.Sub) / $($pw.S))"; Expected = [string]$pw.Ac
+            Actual = $(if ($v) { [string]$v[0] } else { '(indisponível)' }); Ok = [bool]($v -and $v[0] -eq $pw.Ac); Path = $null }
+    }
+    if ($T.Test) {
+        $ok = $false; try { $ok = [bool](& $T.Test) } catch {}
+        $out += [pscustomobject]@{ Kind = 'Verificação'; Where = 'Consulta direta ao Windows (comando de verificação desta otimização)'; Expected = 'ativo'; Actual = $(if ($ok) { 'ativo' } else { 'inativo' }); Ok = $ok; Path = $null }
+    }
+    return $out
+}
+
+# Desfaz as alterações de uma otimização (usado pelo "desligar" e quando o Windows recusa a mudança)
+function Undo-ABTweakChanges {
+    param($T)
+    if ($T.Revert) { & $T.Revert }
+    foreach ($r in $T.Reg) { Restore-ABReg $r.P $r.N $r }
+    foreach ($s in $T.Svc) { Restore-ABService $s.N $s }
+    foreach ($p in $T.Pwr) { Restore-ABPower $p.Sub $p.S $p }
+}
+
 function Invoke-ABTweak {
-    param($T, [switch]$Revert)
+    param($T, [switch]$Revert, [switch]$NoVerify)
     try {
         if (-not $Revert) {
             foreach ($r in $T.Reg) { Set-ABReg $r.P $r.N $r.T $r.V }
             foreach ($s in $T.Svc) { Set-ABService $s.N $s.S }
             foreach ($p in $T.Pwr) { Set-ABPower $p.Sub $p.S $p.Ac $p.Dc }
             if ($T.Apply) { & $T.Apply }
+            # Confere no próprio Windows se a mudança pegou. Se não pegou, desfaz e avisa:
+            # o botão nunca mostra "aplicado" sem o sistema confirmar.
+            if (-not $NoVerify -and -not (Test-ABTweak $T)) {
+                $ev = @(Get-ABTweakEvidence $T)
+                $bad = @($ev | Where-Object { $_.Ok -eq $false })
+                $missing = @($bad | Where-Object { $_.Actual -like '(serviço não existe*' -or $_.Actual -eq '(indisponível)' })
+                try { Undo-ABTweakChanges $T } catch {}
+                if ($bad.Count -and $missing.Count -eq $bad.Count) { throw 'Não se aplica a este PC: os componentes do Windows que esta otimização ajusta não existem nesta instalação.' }
+                $det = ($bad | Select-Object -First 3 | ForEach-Object { "$($_.Where) (esperado $($_.Expected), ficou $($_.Actual))" }) -join '; '
+                throw "O Windows não aceitou a mudança e nada foi alterado. $det"
+            }
             Set-ABState "APPLIED|$($T.Id)" (Get-Date).ToString('s')
             Add-ABHistory $T.Id 'apply' $T.Title
-            Write-ABLog "Aplicado: $($T.Title)"
+            Write-ABLog "Aplicado e confirmado no Windows: $($T.Title)"
         } else {
-            if ($T.Revert) { & $T.Revert }
-            foreach ($r in $T.Reg) { Restore-ABReg $r.P $r.N $r }
-            foreach ($s in $T.Svc) { Restore-ABService $s.N $s }
-            foreach ($p in $T.Pwr) { Restore-ABPower $p.Sub $p.S $p }
+            Undo-ABTweakChanges $T
             # O Windows já vinha com a opção ligada? Restaurar o original não desliga nada:
             # grava o valor de "desligado" para o botão refletir o que o usuário pediu.
             if ($T.Reg -and (Test-ABTweak $T)) {
@@ -513,4 +556,14 @@ function Invoke-ABTweak {
         Write-ABLog "Erro em '$($T.Title)': $($_.Exception.Message)" 'ERRO'
         return @{ Ok = $false; Error = $_.Exception.Message }
     }
+}
+
+# Otimizações marcadas como aplicadas que o Windows desfez depois (ex.: uma atualização do Windows)
+function Get-ABDriftedTweaks {
+    $out = @()
+    foreach ($k in @($Global:ABState.Keys | Where-Object { $_ -like 'APPLIED|*' })) {
+        $t = Get-ABTweak $k.Substring(8)
+        if ($t -and (Test-ABTweakSupported $t) -and -not (Test-ABTweak $t)) { $out += $t }
+    }
+    return $out
 }

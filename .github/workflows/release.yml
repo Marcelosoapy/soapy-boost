@@ -56,6 +56,10 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Package.ps1 -Version "${{ steps.ver.outputs.version }}" -NotesFile "$env:RUNNER_TEMP\notes.txt" -Repo "${{ github.repository }}"
 
+      - name: Validar no Windows real (aplica, confere, desliga, confere)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Test-Apply.ps1
+
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
@@ -66,3 +70,4 @@ jobs:
           files: |
             dist/SoapyBoost.zip
             dist/latest.json
+            dist/validation-report.md

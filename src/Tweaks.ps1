@@ -13,6 +13,9 @@
 $Global:ABCategories = @(
     @{ Id = 'dash'; Title = 'Painel'; Glyph = [string][char]0xE80F
        Sub = 'Seu hardware, uso em tempo real e gargalos detectados neste PC' }
+    @{ Id = 'verify'; Title = 'Verificação'; Glyph = [string][char]0xE73E
+       Sub = 'Prova, lida do Windows, de que cada otimização está ativa'
+       Intro = '' }
     @{ Id = 'profiles'; Title = 'Perfis'; Glyph = [string][char]0xE734
        Sub = 'Perfis prontos, preferências e exportar/importar configuração'
        Intro = 'Perfis aplicam de uma vez um conjunto de otimizações pensado para um objetivo. Antes de aplicar você vê exatamente o que liga, o que desliga e o que é pulado no seu PC (e por quê). Tudo continua reversível item por item.' }

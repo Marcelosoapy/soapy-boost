@@ -146,6 +146,7 @@ function Build-ABAccountPage {
     $upd.FindName('Chk').Add_Click({ Start-ABUpdateCheck -Manual })
     $upd.FindName('Site').Add_Click({ Start-Process $Global:AB_Config.SiteUrl })
     Add-ABPage $upd
+    Add-ABBackgroundSettings
 }
 
 # ---------------------------------------------------------------------
@@ -168,6 +169,12 @@ function Start-ABUpdateCheck([switch]$Manual) {
 
 function Show-ABUpdateOffer($info) {
     if ($Global:ABUpdateOffered -eq $info.Latest -and -not $info.Force) { return }
+    if (-not $Global:Win.IsVisible) {
+        # rodando escondido: avisa perto do relógio e oferece quando a janela abrir
+        $Global:ABPendingUpdate = $info; $Global:ABUpdateOffered = $info.Latest
+        Show-ABTrayTip "Atualização $($info.Latest) disponível" 'Clique aqui para atualizar o Soapy Boost.'
+        return
+    }
     $Global:ABUpdateOffered = $info.Latest
     $notes = $(if ($info.Notes) { "`n`nO que mudou:`n$($info.Notes)" } else { '' })
     $txt = "Versão $($info.Latest) disponível (você está na $($info.Current)).$notes`n`nO download é pequeno e conferido. O app fecha, atualiza e abre de novo em segundos. Suas otimizações, backup e licença continuam iguais."
@@ -188,6 +195,7 @@ function Show-ABUpdateOffer($info) {
         Show-ABToast 'Atualização pronta. Reiniciando o Soapy Boost…' 'ok'
         Update-ABUI
         Start-ABApplyUpdate
+        $Global:ABQuitting = $true
         $Global:Win.Close()
     }
 }

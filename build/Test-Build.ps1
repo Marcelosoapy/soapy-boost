@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Licensing', 'Updater') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }

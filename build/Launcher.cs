@@ -20,7 +20,7 @@ using System.Windows.Forms;
 static class SoapyLauncher
 {
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string script = Path.Combine(dir, "SoapyBoost.ps1");
@@ -35,7 +35,10 @@ static class SoapyLauncher
             ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Sysnative\WindowsPowerShell\v1.0\powershell.exe");
         try
         {
-            ProcessStartInfo si = new ProcessStartInfo(ps, "-NoProfile -ExecutionPolicy Bypass -STA -File \"" + script + "\"");
+            // "-Tray" = iniciar em segundo plano (usado ao ligar o Windows)
+            bool tray = false;
+            foreach (string a in args) { if (a.Trim().ToLowerInvariant().TrimStart('-', '/') == "tray") tray = true; }
+            ProcessStartInfo si = new ProcessStartInfo(ps, "-NoProfile -ExecutionPolicy Bypass -STA -File \"" + script + "\"" + (tray ? " -Tray" : ""));
             si.UseShellExecute = false;
             si.CreateNoWindow = true;
             si.WorkingDirectory = dir;

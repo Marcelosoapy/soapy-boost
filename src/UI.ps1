@@ -162,6 +162,7 @@ function Show-ABPage([string]$Id) {
             'gameprofiles' { Build-ABGameProfilesPage }
             'focus'    { Build-ABFocusPage }
             'health'   { Build-ABHealthPage }
+            'verify'   { Build-ABVerifyPage }
             default    { Build-ABCategoryPage $cat }
         }
     } catch {
@@ -341,7 +342,7 @@ function Complete-ABToggle($sw, [bool]$want) {
     if ($r.Ok) {
         $sw.IsChecked = $want
         Set-ABCardState $sw.DataContext $want
-        $msg = $(if ($want) { "✔  $($t.Title): aplicado." } else { "↩  $($t.Title): desligado." })
+        $msg = $(if ($want) { "✔  $($t.Title): aplicado e confirmado no Windows." } else { "↩  $($t.Title): desligado." })
         if ($t.Reboot) { $msg += ' Reinicie o PC para o efeito completo.'; $Global:ABNeedReboot = $true }
         Show-ABToast $msg 'ok'
         Set-ABStatus 'Pronto'
@@ -1282,13 +1283,23 @@ function Start-ABApp {
         $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
         try { Stop-ABSensors } catch {}
         foreach ($j in @($Global:ABJobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
+        try { $Global:ABDriftTimer.Stop(); $Global:ABShowTimer.Stop() } catch {}
+        $Global:Win.Dispatcher.InvokeShutdown()
     })
     $Global:Win.Add_ContentRendered({ $Global:UI.NavPanel.Children[0].IsChecked = $true })
 
     Initialize-ABWindow
     Initialize-ABUpdater
     Initialize-ABTray
+    Initialize-ABBackground
     Initialize-ABTempRecorder
     Initialize-ABShortcuts
-    [void]$Global:Win.ShowDialog()
+    # outra cópia do app pediu para mostrar a janela (o usuário abriu o atalho de novo)
+    $Global:ABShowTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $Global:ABShowTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+    $Global:ABShowTimer.Add_Tick({ if ($Global:AB_ShowEvent -and $Global:AB_ShowEvent.WaitOne(0)) { Show-ABMainWindow } })
+    $Global:ABShowTimer.Start()
+    if ($Global:ABAutostartJustEnabled) { Show-ABToast 'O Soapy Boost agora abre junto com o Windows e fica perto do relógio vigiando suas otimizações. Dá para desligar em «Minha conta».' 'ok' }
+    if ($Global:AB_StartInTray -and $Global:ABTray) { Write-ABLog 'Iniciado em segundo plano.' } else { $Global:Win.Show() }
+    [System.Windows.Threading.Dispatcher]::Run()
 }

@@ -148,9 +148,10 @@ function Initialize-ABTray {
         $clean.Add_Click({ Show-ABMainWindow; Invoke-ABQuickClean })
         [void]$menu.Items.Add('-')
         $quit = $menu.Items.Add('Sair')
-        $quit.Add_Click({ $Global:Win.Close() })
+        $quit.Add_Click({ Exit-ABApp })
         $ni.ContextMenuStrip = $menu
         $ni.Add_DoubleClick({ Show-ABMainWindow })
+        $ni.Add_BalloonTipClicked({ Show-ABMainWindow })
         $ni.Visible = $true
         $Global:ABTray = $ni
         Update-ABTrayMenu
@@ -174,6 +175,7 @@ function Show-ABMainWindow {
     if ($w.WindowState -eq 'Minimized') { $w.WindowState = 'Normal' }
     try { if (-not $w.IsVisible) { $w.Show() } } catch {}
     [void]$w.Activate()
+    if ($Global:ABPendingUpdate) { $i = $Global:ABPendingUpdate; $Global:ABPendingUpdate = $null; $Global:ABUpdateOffered = $null; Show-ABUpdateOffer $i }
 }
 
 function Stop-ABTray {
