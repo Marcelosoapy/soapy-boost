@@ -97,6 +97,14 @@ public static class ABNative
         return ok;
     }
 
+    [DllImport("powrprof.dll")] private static extern byte GetPwrCapabilities(IntPtr caps);
+    // SYSTEM_POWER_CAPABILITIES: o 7º BOOLEAN (offset 6) é SystemS4 = hibernação suportada
+    public static bool CanHibernate() {
+        IntPtr p = Marshal.AllocHGlobal(512);
+        try { for (int i = 0; i < 512; i++) Marshal.WriteByte(p, i, 0); if (GetPwrCapabilities(p) == 0) return true; return Marshal.ReadByte(p, 6) != 0; }
+        catch { return true; }
+        finally { Marshal.FreeHGlobal(p); }
+    }
     // 2 = esvaziar working sets, 3 = gravar lista modificada, 4 = limpar standby, 5 = limpar standby de baixa prioridade
     public static int MemoryCommand(int cmd)
     {
@@ -354,7 +362,8 @@ function Test-ABService {
 # ---------------------------------------------------------------------
 function Get-ABPowerValue {
     param([string]$Sub, [string]$Setting)
-    $out = (powercfg /query SCHEME_CURRENT $Sub $Setting 2>$null) | Out-String
+    # /qh inclui configurações ocultas (o /query comum não devolve nada para elas)
+    $out = (powercfg /qh SCHEME_CURRENT $Sub $Setting 2>$null) | Out-String
     $m = [regex]::Matches($out, '0x[0-9a-fA-F]{8}')
     if ($m.Count -lt 2) { return $null }
     return @([Convert]::ToInt32($m[$m.Count - 2].Value, 16), [Convert]::ToInt32($m[$m.Count - 1].Value, 16))
@@ -363,11 +372,12 @@ function Get-ABPowerValue {
 function Set-ABPower {
     param([string]$Sub, [string]$Setting, $Ac, $Dc)
     $key = "PWR|$Sub|$Setting"
+    # revela a configuração antes de ler: oculta, o powercfg não devolve o valor e o backup ficava vazio
+    powercfg -attributes $Sub $Setting -ATTRIB_HIDE 2>$null | Out-Null
     if (-not $Global:ABState.ContainsKey($key)) {
         $cur = Get-ABPowerValue $Sub $Setting
         if ($cur) { Set-ABState $key @{ Ac = $cur[0]; Dc = $cur[1] } }
     }
-    powercfg -attributes $Sub $Setting -ATTRIB_HIDE 2>$null | Out-Null
     if ($null -ne $Ac) { powercfg /setacvalueindex SCHEME_CURRENT $Sub $Setting $Ac 2>$null | Out-Null }
     if ($null -ne $Dc) { powercfg /setdcvalueindex SCHEME_CURRENT $Sub $Setting $Dc 2>$null | Out-Null }
     powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
@@ -428,6 +438,7 @@ function Get-ABTweak([string]$Id) {
 function Test-ABTweakSupported($T) {
     if ($T.MinBuild -and ($Global:AB_Build -lt $T.MinBuild)) { return $false }
     if ($T.Needs -eq 'AMD' -and $Global:ABInfo -and -not @($Global:ABInfo.GPUs | Where-Object { $_.Vendor -eq 'AMD' }).Count) { return $false }
+    if ($T.Needs -eq 'Hibernate' -and -not [ABNative]::CanHibernate()) { return $false }
     return $true
 }
 function Get-ABUnsupportedText($T) {

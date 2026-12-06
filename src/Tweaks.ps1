@@ -85,6 +85,25 @@ $Global:AB_MM   = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\
 # =====================================================================
 #  PROCESSADOR
 # =====================================================================
+# A compressão de memória é controlada pelo serviço SysMain: se ele estiver desligado
+# (por exemplo pela otimização "Desativar SysMain"), liga por um instante, ajusta e devolve.
+function Invoke-ABWithSysMain([scriptblock]$Do) {
+    $svc = Get-Service -Name SysMain -ErrorAction SilentlyContinue
+    if (-not $svc) { & $Do; return }
+    $p = 'HKLM\SYSTEM\CurrentControlSet\Services\SysMain'
+    $start = Get-ABReg $p 'Start'
+    $wasDisabled = ($start -and [int]$start.Value -eq 4)
+    $wasRunning = ($svc.Status -eq 'Running')
+    try {
+        if ($wasDisabled) { Write-ABRegRaw $p 'Start' 'DWord' 3 }
+        if (-not $wasRunning) { Start-Service -Name SysMain -ErrorAction Stop }
+        & $Do
+    } finally {
+        if (-not $wasRunning) { Stop-Service -Name SysMain -Force -ErrorAction SilentlyContinue }
+        if ($wasDisabled) { Write-ABRegRaw $p 'Start' 'DWord' 4 }
+    }
+}
+
 Add-ABTweak @{
     Id = 'cpu_power_plan'; Cat = 'cpu'; Level = 'Recomendado'
     Title = 'Plano de energia "Desempenho Máximo"'
@@ -476,8 +495,8 @@ Add-ABTweak @{
     Gain = 'Menos trabalho de CPU em segundo plano quando há RAM de sobra.'
     Warn = 'Com 8 GB ou menos, desativar faz o Windows usar MAIS o disco como memória e causa mais travadas (gargalo de RAM). Só para 16 GB+.'
     Test = { try { -not (Get-MMAgent -ErrorAction Stop).MemoryCompression } catch { $false } }
-    Apply = { Disable-MMAgent -MemoryCompression -ErrorAction Stop }
-    Revert = { Enable-MMAgent -MemoryCompression -ErrorAction Stop }
+    Apply = { Invoke-ABWithSysMain { Disable-MMAgent -MemoryCompression -ErrorAction Stop } }
+    Revert = { Invoke-ABWithSysMain { Enable-MMAgent -MemoryCompression -ErrorAction Stop } }
     Check = { param($i) if ($i.RAM.TotalGB -lt 15) { "⛔ Seu PC tem $($i.RAM.TotalGB) GB de RAM: mantenha a compressão ligada." } else { "✔ Seu PC tem $($i.RAM.TotalGB) GB: pode testar." } }
 }
 
@@ -518,7 +537,7 @@ Add-ABTweak @{
 }
 
 Add-ABTweak @{
-    Id = 'sto_hiber'; Cat = 'storage'; Level = 'Situacional'
+    Id = 'sto_hiber'; Cat = 'storage'; Level = 'Situacional'; Needs = 'Hibernate'
     Title = 'Desativar hibernação e Inicialização Rápida'
     Desc = 'Apaga o arquivo hiberfil.sys (do tamanho de ~40% da sua RAM) e desliga a Inicialização Rápida, que às vezes mantém drivers em estado ruim entre um uso e outro.'
     Gain = 'Libera vários GB no disco do sistema; o desligar passa a ser um desligamento completo.'
