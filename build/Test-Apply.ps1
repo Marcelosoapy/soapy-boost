@@ -31,7 +31,7 @@ Write-Host "Testando $($tweaks.Count) otimizações no Windows real..."
 foreach ($t in $tweaks) {
     $r = [ordered]@{ Id = $t.Id; Title = $t.Title; Result = ''; Detail = '' }
     if ($skip.ContainsKey($t.Id)) { $r.Result = 'PULADO'; $r.Detail = $skip[$t.Id]; $rows += [pscustomobject]$r; continue }
-    if (-not (Test-ABTweakSupported $t)) { $r.Result = 'N/A'; $r.Detail = 'não suportado neste hardware (ex.: só para placas AMD)'; $na++; $rows += [pscustomobject]$r; continue }
+    if (-not (Test-ABTweakSupported $t)) { $r.Result = 'N/A'; $r.Detail = 'não suportado neste PC (hardware ou firmware sem o recurso, ex.: placa AMD ou hibernação)'; $na++; $rows += [pscustomobject]$r; continue }
 
     $before = Get-Snapshot $t
     $wasOn = Test-ABTweak $t

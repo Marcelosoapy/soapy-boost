@@ -529,10 +529,17 @@ function Invoke-ABTweak {
     param($T, [switch]$Revert, [switch]$NoVerify)
     try {
         if (-not $Revert) {
-            foreach ($r in $T.Reg) { Set-ABReg $r.P $r.N $r.T $r.V }
-            foreach ($s in $T.Svc) { Set-ABService $s.N $s.S }
-            foreach ($p in $T.Pwr) { Set-ABPower $p.Sub $p.S $p.Ac $p.Dc }
-            if ($T.Apply) { & $T.Apply }
+            try {
+                foreach ($r in $T.Reg) { Set-ABReg $r.P $r.N $r.T $r.V }
+                foreach ($s in $T.Svc) { Set-ABService $s.N $s.S }
+                foreach ($p in $T.Pwr) { Set-ABPower $p.Sub $p.S $p.Ac $p.Dc }
+                if ($T.Apply) { & $T.Apply }
+            } catch {
+                # deu erro no meio: desfaz o que já tinha mudado para não deixar o Windows pela metade
+                $err = $_.Exception.Message
+                try { Undo-ABTweakChanges $T } catch {}
+                throw $err
+            }
             # Confere no próprio Windows se a mudança pegou. Se não pegou, desfaz e avisa:
             # o botão nunca mostra "aplicado" sem o sistema confirmar.
             if (-not $NoVerify -and -not (Test-ABTweak $T)) {

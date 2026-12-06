@@ -96,7 +96,10 @@ function Invoke-ABWithSysMain([scriptblock]$Do) {
     $wasRunning = ($svc.Status -eq 'Running')
     try {
         if ($wasDisabled) { Write-ABRegRaw $p 'Start' 'DWord' 3 }
-        if (-not $wasRunning) { Start-Service -Name SysMain -ErrorAction Stop }
+        if (-not $wasRunning) {
+            try { Start-Service -Name SysMain -ErrorAction Stop }
+            catch { throw 'Não se aplica a este PC: o serviço SysMain, que controla a compressão de memória, não inicia nesta edição do Windows.' }
+        }
         & $Do
     } finally {
         if (-not $wasRunning) { Stop-Service -Name SysMain -Force -ErrorAction SilentlyContinue }
