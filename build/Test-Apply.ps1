@@ -67,7 +67,7 @@ foreach ($t in $tweaks) {
     $rows += [pscustomobject]$r
 }
 
-$ver = $(if (Test-Path (Join-Path $root 'version.txt')) { (Get-Content (Join-Path $root 'version.txt') -Raw).Trim() } else { (Get-Content (Join-Path $root 'VERSION') -Raw).Trim() })
+$ver = $(if ($env:SB_VERSION) { $env:SB_VERSION } elseif (Test-Path (Join-Path $root 'version.txt')) { (Get-Content (Join-Path $root 'version.txt') -Raw).Trim() } else { (Get-Content (Join-Path $root 'VERSION') -Raw).Trim() })
 $os = (Get-CimInstance Win32_OperatingSystem).Caption
 $md = @("# Soapy Boost — relatório de validação", '', "Versão testada: **$ver** · Windows: $os · $(Get-Date -Format 'yyyy-MM-dd HH:mm') UTC", '',
     'Cada otimização foi **aplicada pelo mesmo código do app**, o Windows foi **lido de novo** para confirmar a mudança, e depois ela foi **desligada** para confirmar que o estado original voltou.', '',

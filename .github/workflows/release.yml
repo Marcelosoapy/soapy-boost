@@ -59,6 +59,8 @@ jobs:
       - name: Validar no Windows real (aplica, confere, desliga, confere)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Test-Apply.ps1
+        env:
+          SB_VERSION: ${{ steps.ver.outputs.version }}
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
