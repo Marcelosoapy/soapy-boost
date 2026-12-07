@@ -11,6 +11,10 @@ $Global:AB_Config = @{
     SiteUrl     = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev'
     PricingUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#precos'
     SupportUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#faq'
+    AccountUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/conta'
+    # Servidor de licenças (Supabase): renova o código das assinaturas sozinho
+    LicenseApi  = 'https://zndnjocydwxtfdujteuz.supabase.co/functions/v1/license'
+    LicenseApiKey = 'sb_publishable_RiKdhMwLCqugFswU-U0BPQ_qGLt9Wlx'
     # Chave PÚBLICA RSA-2048 que confere os códigos de ativação.
     # A chave PRIVADA nunca entra no repositório: fica só com o dono do produto.
     LicenseKey  = @{

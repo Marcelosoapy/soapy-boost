@@ -6,7 +6,7 @@ function Show-ABUpgrade([string]$What) {
     $txt = "«$What» faz parte do plano Pro.`n`n" +
         "No Grátis você tem as 10 otimizações essenciais, limpeza básica, monitor e 3 sessões de jogo para testar.`n`n" +
         "O Pro libera todas as otimizações, o painel do driver NVIDIA/AMD, perfis prontos, sessão de jogo ilimitada, ajustes por jogo, central AMD, limpezas avançadas, histórico de benchmarks e exportar/importar.`n`n" +
-        "Já assinou? Cole o seu código de ativação em «Minha conta»."
+        "Já assinou? Gere o código na sua conta do site e cole em «Minha conta»."
     $r = Show-ABChoice 'Recurso do plano Pro ✨' $txt @('Ver planos e assinar', 'Já tenho um código de ativação', 'Agora não') '' 0
     if ($r -eq 0) { Start-Process $Global:AB_Config.PricingUrl }
     elseif ($r -eq 1) { Select-ABNav 'account' }
@@ -52,11 +52,12 @@ function Build-ABAccountPage {
 <Border Style="{DynamicResource Card}">
   <StackPanel>
     <TextBlock Text="Ativar o Pro" Style="{DynamicResource CardTitle}" Margin="0,0,0,6"/>
-    <TextBlock Style="{DynamicResource Body}" Text="Depois da compra você recebe por e-mail um código que começa com SB1. Cole aqui. O código fica ligado a este PC: na compra, informe o ID abaixo."/>
+    <TextBlock Style="{DynamicResource Body}" Text="Depois da compra, entre na sua conta no site, cole o ID deste PC e clique em «Gerar código». Cole aqui o código (começa com SB1). Nas assinaturas, ele se renova sozinho."/>
     <TextBlock Text="ID deste PC" Style="{DynamicResource Muted}" Margin="0,14,0,4"/>
     <WrapPanel>
       <TextBox x:Name="Mid" Style="{DynamicResource Input}" Width="230" IsReadOnly="True" FontFamily="Consolas" Margin="0,0,10,8"/>
       <Button x:Name="Cp" Style="{DynamicResource GhostButton}" Content="Copiar" Margin="0,0,10,8"/>
+      <Button x:Name="Acc" Style="{DynamicResource GhostButton}" Content="Abrir minha conta no site" Margin="0,0,10,8"/>
     </WrapPanel>
     <TextBlock Text="Código de ativação" Style="{DynamicResource Muted}" Margin="0,8,0,4"/>
     <TextBox x:Name="Tok" Style="{DynamicResource Input}" Height="70" TextWrapping="Wrap" AcceptsReturn="False" VerticalContentAlignment="Top" FontFamily="Consolas" FontSize="11"/>
@@ -69,6 +70,7 @@ function Build-ABAccountPage {
 "@
     $act.FindName('Mid').Text = $mid
     $act.FindName('Cp').Add_Click({ [System.Windows.Clipboard]::SetText((Get-ABMachineId)); Show-ABToast 'ID do PC copiado.' 'ok' })
+    $act.FindName('Acc').Add_Click({ [System.Windows.Clipboard]::SetText((Get-ABMachineId)); Show-ABToast 'ID do PC copiado. Cole no site para gerar o código.' 'ok'; Start-Process $Global:AB_Config.AccountUrl })
     $go = $act.FindName('Go')
     $go.DataContext = @{ Tok = $act.FindName('Tok'); Res = $act.FindName('Res') }
     $go.Add_Click({
@@ -202,15 +204,46 @@ function Show-ABUpdateOffer($info) {
 
 function Test-ABSessionActiveSafe { try { return [bool](Get-ABActiveSession) } catch { return $false } }
 
+# ---------------------------------------------------------------------
+#  Renovação automática da licença (assinaturas)
+# ---------------------------------------------------------------------
+function Start-ABLicenseRefresh([switch]$Force) {
+    if ($Global:ABLicenseRefreshing -or -not $Global:AB_Config.LicenseApi) { return }
+    $tok = ''
+    if (Test-Path $Global:AB_LicenseFile) { $tok = [string](Get-Content -Path $Global:AB_LicenseFile -Raw -ErrorAction SilentlyContinue) }
+    $tok = $tok.Trim()
+    if (-not $tok) { return }
+    $cur = Read-ABLicenseToken $tok
+    if (-not $cur.Exp) { return }                                   # vitalício/fundador: não vence
+    if (-not $Force -and ($cur.Exp - (Get-Date)).TotalDays -gt 10) { return }
+    if (-not $cur.Valid -and $cur.Reason -notlike '*expirada*') { return }
+    $Global:ABLicenseRefreshing = $true
+    Start-ABJob 'Conferindo a assinatura…' { param($t) Get-ABLicenseRefresh $t } $tok {
+        param($res, $err, $ctx)
+        $Global:ABLicenseRefreshing = $false
+        $r = Get-ABLast $res
+        if (-not $r) { Write-ABLog "Renovação da licença falhou: $err" 'AVISO'; return }
+        if ($r.ok -and $r.token) {
+            $before = Test-ABPro
+            $n = Set-ABLicenseToken ([string]$r.token)
+            if ($n.Valid) {
+                Write-ABLog "Licença renovada até $($n.Exp)"
+                Update-ABPlanChip
+                if (-not $before) { Show-ABToast "✨  $($n.PlanName) renovado. Obrigado!" 'ok' }
+            }
+        } elseif ($r.message) { Write-ABLog "Licença não renovada: $($r.message)" 'AVISO' }
+    } $null
+}
+
 function Initialize-ABUpdater {
     $Global:ABUpdateTimer = New-Object System.Windows.Threading.DispatcherTimer
     $Global:ABUpdateTimer.Interval = [TimeSpan]::FromHours(3)
-    $Global:ABUpdateTimer.Add_Tick({ Start-ABUpdateCheck })
+    $Global:ABUpdateTimer.Add_Tick({ Start-ABUpdateCheck; Start-ABLicenseRefresh })
     $Global:ABUpdateTimer.Start()
     # primeira verificação alguns segundos depois de abrir
     $Global:ABUpdateFirst = New-Object System.Windows.Threading.DispatcherTimer
     $Global:ABUpdateFirst.Interval = [TimeSpan]::FromSeconds(6)
-    $Global:ABUpdateFirst.Add_Tick({ $Global:ABUpdateFirst.Stop(); Start-ABUpdateCheck })
+    $Global:ABUpdateFirst.Add_Tick({ $Global:ABUpdateFirst.Stop(); Start-ABUpdateCheck; Start-ABLicenseRefresh })
     $Global:ABUpdateFirst.Start()
 }
 

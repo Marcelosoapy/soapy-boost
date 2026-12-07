@@ -65,3 +65,14 @@ function Start-ABApplyUpdate {
     $argLine = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$tmp`" -WaitPid $PID -Pending `"$(Join-Path $Global:AB_UpdateDir 'pending.json')`""
     Start-Process -FilePath "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argLine -WindowStyle Hidden
 }
+
+# ---------------------------------------------------------------------
+#  Licença: pede ao servidor um código renovado (assinaturas Mensal/Anual)
+# ---------------------------------------------------------------------
+function Get-ABLicenseRefresh([string]$Token) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $body = @{ action = 'refresh'; token = $Token.Trim() } | ConvertTo-Json -Compress
+    $hdr = @{ apikey = $Global:AB_Config.LicenseApiKey }
+    $r = Invoke-RestMethod -Uri $Global:AB_Config.LicenseApi -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -Headers $hdr -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+    return $r
+}
