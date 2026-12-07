@@ -8,9 +8,9 @@ $Global:AB_Config = @{
     Repo        = 'Marcelosoapy/soapy-boost'
     UpdateUrl   = 'https://github.com/Marcelosoapy/soapy-boost/releases/latest/download/latest.json'
     # Site (Cloudflare Pages). Troque pelo domínio próprio quando tiver
-    SiteUrl     = 'https://soapy-boost-site.pages.dev'
-    PricingUrl  = 'https://soapy-boost-site.pages.dev/#precos'
-    SupportUrl  = 'https://soapy-boost-site.pages.dev/#faq'
+    SiteUrl     = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev'
+    PricingUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#precos'
+    SupportUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#faq'
     # Chave PÚBLICA RSA-2048 que confere os códigos de ativação.
     # A chave PRIVADA nunca entra no repositório: fica só com o dono do produto.
     LicenseKey  = @{

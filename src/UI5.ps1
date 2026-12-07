@@ -288,7 +288,7 @@ function Export-ABBenchCard($A, $B) {
       </Grid>
       $rx
     </StackPanel>
-    <TextBlock Grid.Row="3" Text="Medido com o benchmark do Soapy Boost  ·  soapy-boost-site.pages.dev" FontSize="18" Foreground="#7E879C"/>
+    <TextBlock Grid.Row="3" Text="Medido com o benchmark do Soapy Boost  ·  $(([uri]$Global:AB_Config.SiteUrl).Host)" FontSize="18" Foreground="#7E879C"/>
   </Grid>
 </Border>
 "@
