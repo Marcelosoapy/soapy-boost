@@ -331,8 +331,8 @@ function Add-ABOverlaySection {
     <TextBlock Style="{DynamicResource Body}" Text="O FPS é medido pelo Intel PresentMon, direto no Windows: nada é injetado no jogo, então é seguro com anti-cheat (Vanguard, EAC, BattlEye). O contador aparece em jogos no modo JANELA ou TELA CHEIA SEM BORDAS; em tela cheia exclusiva o Windows não deixa nada ficar por cima."/>
     <WrapPanel Margin="0,14,0,0">
       <Button x:Name="Tg" Style="{DynamicResource $(if ($on) { 'GhostButton' } else { 'PrimaryButton' })}" Content="$(if ($on) { 'Desligar contador' } else { 'Ligar contador' })" Margin="0,0,10,0"/>
-      <ComboBox x:Name="Corner" Width="220" Margin="0,0,10,0"/>
-      <ComboBox x:Name="Size" Width="120"/>
+      <ComboBox x:Name="Corner" Style="{DynamicResource Combo}" Width="220" Margin="0,0,10,0"/>
+      <ComboBox x:Name="Size" Style="{DynamicResource Combo}" Width="120"/>
     </WrapPanel>
     <TextBlock Text="Mostrar:" Style="{DynamicResource Muted}" FontWeight="SemiBold" Margin="0,14,0,4"/>
     <WrapPanel x:Name="Items"/>
