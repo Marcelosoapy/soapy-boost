@@ -380,6 +380,8 @@ function Set-ABStartupItem($Item, [bool]$Enabled) {
         $ft = [BitConverter]::GetBytes((Get-Date).ToFileTimeUtc())
         [Array]::Copy($ft, 0, $bytes, 4, 8)
     }
-    Write-ABRegRaw $path $Item.Key 'Binary' $bytes
+    # direto na chave: passar byte[] por função do PowerShell desmonta o array
+    $k = Open-ABRegKey -Path $path -Create
+    try { $k.SetValue([string]$Item.Key, [byte[]]$bytes, [Microsoft.Win32.RegistryValueKind]::Binary) } finally { $k.Close() }
     Write-ABLog "Inicialização: '$($Item.Name)' $(if ($Enabled) { 'ligado' } else { 'desligado' })"
 }
