@@ -20,11 +20,28 @@ function ConvertTo-ABVersion([string]$s) {
 }
 
 # Consulta o latest.json publicado (roda em segundo plano)
+function Read-ABManifest([string]$Url) {
+    $raw = Invoke-WebRequest -Uri $Url -Headers @{ 'User-Agent' = 'SoapyBoost' } -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+    $txt = $(if ($raw.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw.Content) } else { [string]$raw.Content })
+    return ($txt.TrimStart([char]0xFEFF) | ConvertFrom-Json)
+}
+
+function Test-ABBetaMachine {
+    $ids = @($Global:AB_Config.BetaMachines)
+    if (-not $ids.Count) { return $false }
+    try { return ($ids -contains (Get-ABMachineId)) } catch { return $false }
+}
+
 function Get-ABLatestRelease {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $raw = Invoke-WebRequest -Uri $Global:AB_Config.UpdateUrl -Headers @{ 'User-Agent' = 'SoapyBoost' } -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
-    $txt = $(if ($raw.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw.Content) } else { [string]$raw.Content })
-    $j = $txt.TrimStart([char]0xFEFF) | ConvertFrom-Json
+    $j = Read-ABManifest $Global:AB_Config.UpdateUrl
+    # PCs de teste: usa a versão de teste quando ela for mais nova que a oficial
+    if ($Global:AB_Config.BetaUrl -and (Get-Command Get-ABMachineId -ErrorAction SilentlyContinue) -and (Test-ABBetaMachine)) {
+        try {
+            $b = Read-ABManifest $Global:AB_Config.BetaUrl
+            if ((ConvertTo-ABVersion ([string]$b.version)) -gt (ConvertTo-ABVersion ([string]$j.version))) { $j = $b }
+        } catch {}
+    }
     $cur = Get-ABAppVersion
     return [pscustomobject]@{
         Current = $cur; Latest = [string]$j.version; Url = [string]$j.url; Sha256 = [string]$j.sha256

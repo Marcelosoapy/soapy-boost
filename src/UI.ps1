@@ -93,6 +93,7 @@ function Start-ABJob {
         . (Join-Path $root 'src\Bench.ps1')
         . (Join-Path $root 'src\Amd.ps1')
         . (Join-Path $root 'src\Updater.ps1')
+        . (Join-Path $root 'src\Licensing.ps1')
         & ([scriptblock]::Create($work)) $arg
     }
     [void]$ps.AddScript($boot.ToString()).AddArgument($Global:AB_Root).AddArgument($Work.ToString()).AddArgument($Arg)
