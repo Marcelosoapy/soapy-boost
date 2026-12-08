@@ -293,6 +293,10 @@ function New-ABTweakCard($t) {
     $sw.DataContext = $st
     Set-ABCardState $st $applied
     if (-not $applied -and -not (Test-ABItemAllowed $t)) { $st.Text = '🔒 Plano Pro'; $st.Foreground = B '#FACC15'; $sw.Opacity = 0.55 }
+    elseif ($applied -and -not (Test-ABItemAllowed $t)) {
+        $st.Text = '● Ativo · desligar desfaz'; $st.Foreground = B '#FACC15'
+        $sw.ToolTip = 'Aplicada quando o Pro estava ativo. Desligue para desfazer; para ligar de novo é preciso o Pro.'
+    }
     $sw.Add_Click({ Invoke-ABToggle $this })
     return $card
 }
@@ -671,6 +675,32 @@ function Complete-ABRecommended($list) {
     Set-ABStatus 'Pronto'
     Show-ABToast $msg $(if ($fail) { 'warn' } else { 'ok' })
     Show-ABPage $Global:ABCurrentPage
+}
+
+# Otimizações do Pro que continuam aplicadas sem o Pro ativo
+function Get-ABProOnlyApplied {
+    if (Test-ABPro) { return @() }
+    $ids = @($Global:ABState.Keys | Where-Object { $_ -like 'APPLIED|*' } | ForEach-Object { $_.Substring(8) })
+    return @($ids | ForEach-Object { Get-ABTweak $_ } | Where-Object { $_ -and -not (Test-ABItemAllowed $_) })
+}
+
+# Desfaz as otimizações Pro (o Grátis fica só com as gratuitas). Retorna quantas foram desfeitas.
+function Invoke-ABRevertProOnly([switch]$Quiet) {
+    $list = @(Get-ABProOnlyApplied)
+    if (-not $list.Count) { return 0 }
+    $n = 0
+    foreach ($t in $list) {
+        Set-ABStatus "Desfazendo (fim do Pro): $($t.Title)…" 'busy'; Update-ABUI
+        try { $r = Invoke-ABTweak $t -Revert; if ($r.Ok) { $n++; if ($t.Reboot) { $Global:ABNeedReboot = $true } } } catch { Write-ABLog "Falha ao desfazer $($t.Id): $_" 'AVISO' }
+    }
+    Set-ABStatus 'Pronto'
+    Write-ABLog "Plano Pro inativo: $n otimizações Pro desfeitas."
+    if (-not $Quiet -and $n) {
+        $msg = "↩  O Pro não está ativo neste PC: $n otimizações do Pro foram desfeitas. As gratuitas continuam aplicadas."
+        if ($Global:Win.IsVisible) { Show-ABToast $msg 'info' } else { Show-ABTrayTip 'Plano Pro inativo' "$n otimizações do Pro foram desfeitas. Assine de novo para reativar." }
+    }
+    if ($Global:ABCurrentPage) { Show-ABPage $Global:ABCurrentPage }
+    return $n
 }
 
 function Invoke-ABRevertAll {

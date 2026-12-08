@@ -41,8 +41,11 @@ function Build-ABAccountPage {
     $rm = $card.FindName('Rm')
     if ($rm) {
         $rm.Add_Click({
-            if (Show-ABDialog 'Remover licença?' 'O Soapy Boost volta ao plano Grátis neste PC. As otimizações já aplicadas continuam aplicadas e podem ser desfeitas normalmente. Você pode ativar de novo depois com o mesmo código.' 'Remover' 'Cancelar') {
-                Remove-ABLicense; Update-ABPlanChip; Show-ABPage 'account'
+            if (Show-ABDialog 'Remover licença?' 'O Soapy Boost volta ao plano Grátis neste PC. As otimizações do Pro que estiverem aplicadas serão desfeitas (as gratuitas continuam). Você pode ativar de novo depois gerando um código na sua conta.' 'Remover' 'Cancelar') {
+                Remove-ABLicense; Update-ABPlanChip
+                $n = Invoke-ABRevertProOnly -Quiet
+                Show-ABPage 'account'
+                Show-ABToast $(if ($n) { "Licença removida. $n otimizações do Pro foram desfeitas." } else { 'Licença removida deste PC.' }) 'ok'
             }
         })
     }
@@ -212,11 +215,11 @@ function Start-ABLicenseRefresh([switch]$Force) {
     $tok = ''
     if (Test-Path $Global:AB_LicenseFile) { $tok = [string](Get-Content -Path $Global:AB_LicenseFile -Raw -ErrorAction SilentlyContinue) }
     $tok = $tok.Trim()
-    if (-not $tok) { return }
+    if (-not $tok) { [void](Invoke-ABRevertProOnly); return }        # sem licença: Grátis
     $cur = Read-ABLicenseToken $tok
-    if (-not $cur.Exp) { return }                                   # vitalício/fundador: não vence
+    if (-not $cur.Exp) { if (-not $cur.Valid) { [void](Invoke-ABRevertProOnly) }; return }   # vitalício/fundador: não vence
     if (-not $Force -and ($cur.Exp - (Get-Date)).TotalDays -gt 10) { return }
-    if (-not $cur.Valid -and $cur.Reason -notlike '*expirada*') { return }
+    if (-not $cur.Valid -and $cur.Reason -notlike '*expirada*') { [void](Invoke-ABRevertProOnly); return }
     $Global:ABLicenseRefreshing = $true
     Start-ABJob 'Conferindo a assinatura…' { param($t) Get-ABLicenseRefresh $t } $tok {
         param($res, $err, $ctx)
@@ -231,7 +234,11 @@ function Start-ABLicenseRefresh([switch]$Force) {
                 Update-ABPlanChip
                 if (-not $before) { Show-ABToast "✨  $($n.PlanName) renovado. Obrigado!" 'ok' }
             }
-        } elseif ($r.message) { Write-ABLog "Licença não renovada: $($r.message)" 'AVISO' }
+        } else {
+            if ($r.message) { Write-ABLog "Licença não renovada: $($r.message)" 'AVISO' }
+            # o servidor confirmou que não há Pro ativo: quando o código vencer, desfaz as do Pro
+            if (-not (Test-ABPro)) { [void](Invoke-ABRevertProOnly) }
+        }
     } $null
 }
 
