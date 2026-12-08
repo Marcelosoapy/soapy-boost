@@ -3,6 +3,8 @@ SOAPY BOOST - CONTRATO DE LICENCA DE USO (USUARIO FINAL)
 Ao instalar, copiar ou usar o Soapy Boost ("Software") voce concorda com estes termos.
 Se nao concordar, nao instale nem use o Software.
 
+Fornecedor: Soapy Boost - CNPJ 70.502.320/0001-25 - suportesoapyboost@hotmail.com
+
 1. Licenca. O Software e licenciado, nao vendido. Voce recebe uma licenca pessoal, limitada,
    nao exclusiva e intransferivel para usar o Software no(s) computador(es) do seu plano,
    apenas para otimizar e configurar o seu proprio computador ("Finalidade Licenciada").
