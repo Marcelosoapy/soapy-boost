@@ -1213,6 +1213,16 @@ function Initialize-ABWindow {
     $Global:UI.PageHost.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged) { Update-ABResponsive } })
     $w.Add_StateChanged({
         $max = ($Global:Win.WindowState -eq 'Maximized')
+        if ($max) {
+            # maximizada pelo Windows (Win+↑, arrastar para o topo, outro monitor): confere o tamanho do monitor certo
+            $wa = Get-ABMonitorWorkArea
+            if ([math]::Abs($Global:Win.MaxWidth - ($wa.Width + 2)) -gt 1 -or [math]::Abs($Global:Win.MaxHeight - ($wa.Height + 2)) -gt 1) {
+                $Global:Win.Dispatcher.BeginInvoke([action]{ $Global:Win.WindowState = 'Normal'; Set-ABMaxBounds; $Global:Win.WindowState = 'Maximized' }) | Out-Null
+            }
+        } elseif ($Global:Win.WindowState -eq 'Normal') {
+            # sem limite ao voltar ao normal: dá para arrastar para um monitor maior e redimensionar
+            $Global:Win.MaxWidth = [double]::PositiveInfinity; $Global:Win.MaxHeight = [double]::PositiveInfinity
+        }
         $Global:UI.BtnMax.Content = [string][char]$(if ($max) { 0xE923 } else { 0xE922 })
         $Global:UI.ResizeGrips.Visibility = $(if ($max) { 'Collapsed' } else { 'Visible' })
     })

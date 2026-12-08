@@ -1172,11 +1172,28 @@ function Build-ABBackupPage {
 # ---------------------------------------------------------------------
 #  Janela
 # ---------------------------------------------------------------------
+# Área útil (sem a barra de tarefas) do monitor onde a janela está, em unidades do WPF
+function Get-ABMonitorWorkArea {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($Global:Win)).Handle
+        $scr = [System.Windows.Forms.Screen]::FromHandle($h)
+        $src = [System.Windows.PresentationSource]::FromVisual($Global:Win)
+        $m = $(if ($src -and $src.CompositionTarget) { $src.CompositionTarget.TransformFromDevice } else { [System.Windows.Media.Matrix]::Identity })
+        $wa = $scr.WorkingArea
+        return New-Object System.Windows.Rect(($wa.Left * $m.M11), ($wa.Top * $m.M22), ($wa.Width * $m.M11), ($wa.Height * $m.M22))
+    } catch { return [System.Windows.SystemParameters]::WorkArea }
+}
+
+function Set-ABMaxBounds {
+    $wa = Get-ABMonitorWorkArea
+    $Global:Win.MaxHeight = $wa.Height + 2; $Global:Win.MaxWidth = $wa.Width + 2
+}
+
 function Switch-ABMax {
     if ($Global:Win.WindowState -eq 'Maximized') { $Global:Win.WindowState = 'Normal' }
     else {
-        $wa = [System.Windows.SystemParameters]::WorkArea
-        $Global:Win.MaxHeight = $wa.Height + 2; $Global:Win.MaxWidth = $wa.Width + 2
+        Set-ABMaxBounds
         $Global:Win.WindowState = 'Maximized'
     }
 }

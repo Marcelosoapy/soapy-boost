@@ -261,17 +261,49 @@ function Get-ABInstalledBloat {
 
 function Remove-ABBloat {
     param([string[]]$Names)
-    $ok = 0; $fail = @()
-    foreach ($n in $Names) {
-        try {
-            Get-AppxPackage -AllUsers -Name $n -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction Stop
-            Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $n } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null
-            Write-ABLog "Debloat: removido $n"
-            $ok++
-        } catch { $fail += $n; Write-ABLog "Debloat: falha em $n — $($_.Exception.Message)" 'AVISO' }
+    # A remoção roda num PowerShell separado: o módulo Appx costuma falhar dentro de tarefas em segundo plano.
+    $script = @'
+param([string]$List)
+$ErrorActionPreference = 'Continue'
+$out = foreach ($n in ($List -split ',')) {
+    if (-not $n) { continue }
+    $err = $null
+    foreach ($pkg in @(Get-AppxPackage -AllUsers -Name $n -ErrorAction SilentlyContinue)) {
+        try { Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop }
+        catch {
+            try { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop }
+            catch { $err = $_.Exception.Message }
+        }
     }
+    foreach ($pp in @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $n })) {
+        try { Remove-AppxProvisionedPackage -Online -PackageName $pp.PackageName -ErrorAction Stop | Out-Null } catch { if (-not $err) { $err = $_.Exception.Message } }
+    }
+    $left = @(Get-AppxPackage -Name $n -ErrorAction SilentlyContinue).Count
+    [pscustomobject]@{ N = $n; Ok = ($left -eq 0); Err = [string]$err }
+}
+$out | ConvertTo-Json -Compress
+'@
+    $tmp = Join-Path $env:TEMP "soapy-debloat-$PID.ps1"
+    Set-Content -Path $tmp -Value $script -Encoding UTF8
+    $ok = 0; $fail = @(); $why = ''
+    try {
+        $sys = $(if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { 'Sysnative' } else { 'System32' })
+        $ps = Join-Path $env:SystemRoot "$sys\WindowsPowerShell\v1.0\powershell.exe"
+        $raw = & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $tmp -List ($Names -join ',') 2>$null
+        $res = @(($raw -join '') | ConvertFrom-Json)
+        foreach ($r in $res) {
+            if ($r.Ok) { $ok++; Write-ABLog "Debloat: removido $($r.N)" }
+            else { $fail += $r.N; if (-not $why -and $r.Err) { $why = $r.Err }; Write-ABLog "Debloat: falha em $($r.N) — $($r.Err)" 'AVISO' }
+        }
+    } catch {
+        $fail = $Names; $why = $_.Exception.Message
+        Write-ABLog "Debloat: erro geral — $why" 'AVISO'
+    } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
     $msg = "$ok app(s) removido(s)."
-    if ($fail.Count) { $msg += " Falharam: $($fail -join ', ')." }
+    if ($fail.Count) {
+        $msg += " Não removidos: $($fail -join ', ')."
+        if ($why) { $msg += " Motivo: $(($why -split "`n")[0].Trim())" }
+    }
     return $msg
 }
 
