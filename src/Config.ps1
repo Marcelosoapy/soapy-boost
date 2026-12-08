@@ -8,10 +8,10 @@ $Global:AB_Config = @{
     Repo        = 'Marcelosoapy/soapy-boost'
     UpdateUrl   = 'https://github.com/Marcelosoapy/soapy-boost/releases/latest/download/latest.json'
     # Site (Cloudflare Pages). Troque pelo domínio próprio quando tiver
-    SiteUrl     = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev'
-    PricingUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#precos'
-    SupportUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/#faq'
-    AccountUrl  = 'https://soapy-boost-site.henriquemarcelo1124.workers.dev/conta'
+    SiteUrl     = 'https://soapyboost.com.br'
+    PricingUrl  = 'https://soapyboost.com.br/#precos'
+    SupportUrl  = 'https://soapyboost.com.br/#faq'
+    AccountUrl  = 'https://soapyboost.com.br/conta'
     # Servidor de licenças (Supabase): renova o código das assinaturas sozinho
     LicenseApi  = 'https://zndnjocydwxtfdujteuz.supabase.co/functions/v1/license'
     LicenseApiKey = 'sb_publishable_RiKdhMwLCqugFswU-U0BPQ_qGLt9Wlx'
