@@ -105,6 +105,13 @@ try {
     if (Get-ABStartupState 'HKCU' 'Run' 'SoapyTeste') { Ok 'Inicialização: religar volta para 02' } else { Bad 'Inicialização: item continuou desligado' }
     Remove-ABRegRaw "HKCU\$($Global:AB_StartupApproved)\Run" 'SoapyTeste'
 } catch { Bad "Inicialização: $($_.Exception.Message)" }
+try {
+    Write-ABRegRaw 'HKCU\Software\SoapyBoostTeste' 'Bin' 'Binary' ([byte[]](2, 0, 0, 0))
+    Write-ABRegRaw 'HKCU\Software\SoapyBoostTeste' 'Multi' 'MultiString' @('a', 'b')
+    $bv = Get-ABReg 'HKCU\Software\SoapyBoostTeste' 'Bin'; $mv = Get-ABReg 'HKCU\Software\SoapyBoostTeste' 'Multi'
+    if ($bv.Kind -eq 'Binary' -and @($bv.Value).Count -eq 4 -and $mv.Kind -eq 'MultiString' -and @($mv.Value).Count -eq 2) { Ok 'Registro: grava Binary e MultiString' } else { Bad 'Registro: Binary/MultiString gravados errado' }
+    Remove-Item 'HKCU:\Software\SoapyBoostTeste' -Recurse -Force -ErrorAction SilentlyContinue
+} catch { Bad "Registro Binary/MultiString: $($_.Exception.Message)" }
 try { $cfg = Get-ABSessionCfg; if ($cfg.Contains('PCoresOnly') -and -not $cfg.PCoresOnly) { Ok 'Sessão: opção de núcleos P desligada por padrão' } else { Bad 'Sessão: PCoresOnly ausente' } } catch { Bad "Sessão: $($_.Exception.Message)" }
 try { $o = Get-ABConfigObject; if ($o.App -eq 'SoapyBoost') { Ok 'Configuração para a conta: objeto montado' } else { Bad 'Get-ABConfigObject sem App' } } catch { Bad "Configuração: $($_.Exception.Message)" }
 
