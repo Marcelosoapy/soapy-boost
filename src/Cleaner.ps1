@@ -307,8 +307,79 @@ $out | ConvertTo-Json -Compress
     return $msg
 }
 
+# ---------------------------------------------------------------------
+#  Programas na inicialização — liga/desliga do mesmo jeito que o Gerenciador de Tarefas
+#  (chaves "StartupApproved"): nada é apagado, dá para religar a qualquer momento.
+# ---------------------------------------------------------------------
+$Global:AB_StartupApproved = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+
+# Peso estimado no início do Windows e na RAM durante o jogo
+$Global:ABStartupHeavy = 'steam|epicgames|eadesktop|origin|ubisoft|upc\.exe|uplay|battle\.net|riotclient|discord|spotify|onedrive|teams|slack|zoom|skype|dropbox|googledrive|creative cloud|adobe|ccxprocess|icue|corsair|razer|synapse|lghub|logitech|armoury|armourycrate|steelseries|nzxt|wallpaper|overwolf|opera|chrome|msedge|brave|firefox|whatsapp|telegram|utorrent|qbittorrent|ccleaner|java update|itunes|nahimic'
+$Global:ABStartupKeep  = 'securityhealth|windowsdefender|msmpeng|realtek|rtkaud|rthdvcpl|waves|maxxaudio|nvidia|nvcontainer|nvbackend|radeon|amdrs|amd software|igfx|intel|synaptics|elan|bluetooth|antivirus|avast|avg|kaspersky|eset|norton|mcafee|bitdefender|malwarebytes|onboard|touchpad|keyboard'
+
+function Get-ABStartupImpact([string]$Text) {
+    if ($Text -match "(?i)$($Global:ABStartupKeep)") { return 'Manter' }
+    if ($Text -match "(?i)$($Global:ABStartupHeavy)") { return 'Alto' }
+    return 'Médio'
+}
+
+function Get-ABStartupState([string]$Hive, [string]$Sub, [string]$Name) {
+    $v = Get-ABReg "$Hive\$($Global:AB_StartupApproved)\$Sub" $Name
+    if (-not $v -or -not $v.Value) { return $true }
+    $b = [byte[]]$v.Value
+    return (($b[0] -band 1) -eq 0)
+}
+
 function Get-ABStartupItems {
-    @(Get-CimInstance Win32_StartupCommand -ErrorAction SilentlyContinue | ForEach-Object {
-        [pscustomobject]@{ Name = [string]$_.Name; Command = [string]$_.Command; Location = [string]$_.Location }
-    })
+    $out = New-Object System.Collections.Generic.List[object]
+    $runs = @(
+        @{ Hive = 'HKCU'; Path = 'Software\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run'; Where = 'Usuário' }
+        @{ Hive = 'HKLM'; Path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run'; Where = 'Todos os usuários' }
+        @{ Hive = 'HKLM'; Path = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run32'; Where = 'Todos os usuários' }
+    )
+    foreach ($r in $runs) {
+        $k = $null
+        try {
+            $k = Open-ABRegKey -Path "$($r.Hive)\$($r.Path)"
+            if (-not $k) { continue }
+            foreach ($n in $k.GetValueNames()) {
+                if (-not $n) { continue }
+                $cmd = [string]$k.GetValue($n)
+                $out.Add([pscustomobject]@{
+                    Name = $n; Command = $cmd; Location = $r.Where; Hive = $r.Hive; Sub = $r.Sub; Key = $n
+                    Enabled = (Get-ABStartupState $r.Hive $r.Sub $n); Impact = (Get-ABStartupImpact "$n $cmd")
+                })
+            }
+        } catch {} finally { if ($k) { $k.Close() } }
+    }
+    $folders = @(
+        @{ Hive = 'HKCU'; Dir = [Environment]::GetFolderPath('Startup'); Where = 'Pasta Inicializar' }
+        @{ Hive = 'HKLM'; Dir = [Environment]::GetFolderPath('CommonStartup'); Where = 'Pasta Inicializar (todos)' }
+    )
+    foreach ($f in $folders) {
+        if (-not $f.Dir -or -not (Test-Path -LiteralPath $f.Dir)) { continue }
+        foreach ($file in @(Get-ChildItem -LiteralPath $f.Dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' })) {
+            $out.Add([pscustomobject]@{
+                Name = [IO.Path]::GetFileNameWithoutExtension($file.Name); Command = $file.FullName; Location = $f.Where
+                Hive = $f.Hive; Sub = 'StartupFolder'; Key = $file.Name
+                Enabled = (Get-ABStartupState $f.Hive 'StartupFolder' $file.Name); Impact = (Get-ABStartupImpact "$($file.Name)")
+            })
+        }
+    }
+    $rank = @{ 'Alto' = 0; 'Médio' = 1; 'Manter' = 2 }
+    return @($out | Sort-Object @{ Expression = { -not $_.Enabled } }, @{ Expression = { $rank[$_.Impact] } }, Name)
+}
+
+# Liga ou desliga um item (12 bytes: 02 = ligado, 03 = desligado + data, igual ao Gerenciador de Tarefas)
+function Set-ABStartupItem($Item, [bool]$Enabled) {
+    $path = "$($Item.Hive)\$($Global:AB_StartupApproved)\$($Item.Sub)"
+    $bytes = New-Object byte[] 12
+    if ($Enabled) { $bytes[0] = 2 }
+    else {
+        $bytes[0] = 3
+        $ft = [BitConverter]::GetBytes((Get-Date).ToFileTimeUtc())
+        [Array]::Copy($ft, 0, $bytes, 4, 8)
+    }
+    Write-ABRegRaw $path $Item.Key 'Binary' $bytes
+    Write-ABLog "Inicialização: '$($Item.Name)' $(if ($Enabled) { 'ligado' } else { 'desligado' })"
 }

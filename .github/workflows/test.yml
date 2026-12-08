@@ -1,0 +1,15 @@
+name: Testes (branches)
+
+# Roda os testes em Windows real antes de juntar na main (que publica a versão).
+on:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build\Test-Build.ps1

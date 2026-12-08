@@ -83,16 +83,19 @@ function Format-ABPlan($plan) {
 # ---------------------------------------------------------------------
 #  Exportar / importar configuração
 # ---------------------------------------------------------------------
-function Export-ABConfig([string]$Path) {
+function Get-ABConfigObject {
     $applied = @($Global:ABState.Keys | Where-Object { $_ -like 'APPLIED|*' } | ForEach-Object { $_.Substring(8) })
-    $o = [ordered]@{
+    return [ordered]@{
         App = 'SoapyBoost'; Version = $Global:AB_Version; Exported = (Get-Date).ToString('s'); Computer = $env:COMPUTERNAME
         Applied = $applied
         Games = @(Get-ABGames)
         Session = Get-ABSessionCfg
         Prefs = Get-ABPrefs
     }
-    ConvertTo-Json -InputObject $o -Depth 6 | Set-Content -Path $Path -Encoding UTF8
+}
+
+function Export-ABConfig([string]$Path) {
+    ConvertTo-Json -InputObject (Get-ABConfigObject) -Depth 6 | Set-Content -Path $Path -Encoding UTF8
     Write-ABLog "Configuração exportada para $Path"
 }
 

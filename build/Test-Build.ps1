@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -83,6 +83,30 @@ try {
     Ok "BIOS: $($rep.Vendor.Name), $(@($rep.Checks).Count) verificações"
     foreach ($c in $rep.Checks) { Write-Host "       [$($c.Status)] $($c.Title)" }
 } catch { Write-Host "  AVISO BIOS: $($_.Exception.Message) $($_.ScriptStackTrace)" -ForegroundColor Yellow }
+
+Write-Host '7) Recursos novos (2.5)'
+try {
+    $fc = New-Object ABFrameCounter
+    $fc.Feed('Application,ProcessID,SwapChainAddress,PresentRuntime,MsBetweenPresents')
+    for ($k = 0; $k -lt 200; $k++) { $fc.Feed("jogo.exe,4242,0x1,DXGI,10.0") }
+    $st = $fc.Stats(4242)
+    if ([math]::Abs($st[0] - 100) -lt 0.5 -and [math]::Abs($st[1] - 100) -lt 0.5) { Ok "Contador de FPS: 10 ms por quadro = $([math]::Round($st[0])) FPS" } else { Bad "Contador de FPS calculou $($st[0]) / $($st[1])" }
+    if ($fc.Busiest() -eq 4242) { Ok 'Contador acha o processo que está renderizando' } else { Bad 'Busiest() não achou o jogo' }
+    if ([double]::IsNaN($fc.Stats(1)[0])) { Ok 'Sem quadros = sem número' } else { Bad 'Stats de processo sem quadros deveria ser NaN' }
+} catch { Bad "Contador de FPS: $($_.Exception.Message)" }
+try { $h = [ABCpuSets]::IsHybrid(); Ok "CPU Sets: híbrido = $h ($([ABCpuSets]::PerformanceIds().Count) núcleos P)" } catch { Bad "CPU Sets: $($_.Exception.Message)" }
+try {
+    $items = @(Get-ABStartupItems)
+    Ok "Inicialização: $($items.Count) programa(s) lidos"
+    $fake = [pscustomobject]@{ Name = 'SoapyTeste'; Hive = 'HKCU'; Sub = 'Run'; Key = 'SoapyTeste' }
+    Set-ABStartupItem $fake $false
+    if (-not (Get-ABStartupState 'HKCU' 'Run' 'SoapyTeste')) { Ok 'Inicialização: desligar grava 03 (igual ao Gerenciador de Tarefas)' } else { Bad 'Inicialização: item continuou ligado' }
+    Set-ABStartupItem $fake $true
+    if (Get-ABStartupState 'HKCU' 'Run' 'SoapyTeste') { Ok 'Inicialização: religar volta para 02' } else { Bad 'Inicialização: item continuou desligado' }
+    Remove-ABRegRaw "HKCU\$($Global:AB_StartupApproved)\Run" 'SoapyTeste'
+} catch { Bad "Inicialização: $($_.Exception.Message)" }
+try { $cfg = Get-ABSessionCfg; if ($cfg.Contains('PCoresOnly') -and -not $cfg.PCoresOnly) { Ok 'Sessão: opção de núcleos P desligada por padrão' } else { Bad 'Sessão: PCoresOnly ausente' } } catch { Bad "Sessão: $($_.Exception.Message)" }
+try { $o = Get-ABConfigObject; if ($o.App -eq 'SoapyBoost') { Ok 'Configuração para a conta: objeto montado' } else { Bad 'Get-ABConfigObject sem App' } } catch { Bad "Configuração: $($_.Exception.Message)" }
 
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green

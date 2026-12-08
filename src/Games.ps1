@@ -13,6 +13,72 @@ $Global:AB_WatcherTask = 'SoapyBoost - Monitor de Sessao'
 $Global:AB_FsoToken    = 'DISABLEDXMAXIMIZEDWINDOWEDMODE'
 if (-not $Global:AB_IFEO) { $Global:AB_IFEO = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options' }
 
+# ---------------------------------------------------------------------
+#  Processadores híbridos (Intel 12ª geração em diante): núcleos de desempenho (P) × eficiência (E)
+#  Usa "CPU Sets" do Windows: é uma PREFERÊNCIA do agendador, vale só para o processo do jogo
+#  e some sozinha quando o jogo fecha. Não mexe em afinidade fixa nem injeta nada no jogo.
+# ---------------------------------------------------------------------
+if (-not ('ABCpuSets' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class ABCpuSets {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetSystemCpuSetInformation(IntPtr info, uint len, out uint ret, IntPtr proc, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetProcessDefaultCpuSets(IntPtr proc, uint[] ids, uint count);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr h);
+
+    // Devolve os IDs dos núcleos de desempenho; lista vazia = processador não é híbrido
+    public static uint[] PerformanceIds() {
+        uint len = 0;
+        GetSystemCpuSetInformation(IntPtr.Zero, 0, out len, IntPtr.Zero, 0);
+        if (len == 0) return new uint[0];
+        IntPtr buf = Marshal.AllocHGlobal((int)len);
+        try {
+            if (!GetSystemCpuSetInformation(buf, len, out len, IntPtr.Zero, 0)) return new uint[0];
+            var ids = new List<uint>(); var cls = new List<byte>();
+            int off = 0;
+            while (off < len) {
+                int size = Marshal.ReadInt32(buf, off);
+                int type = Marshal.ReadInt32(buf, off + 4);
+                if (size <= 0) break;
+                if (type == 0) {
+                    ids.Add((uint)Marshal.ReadInt32(buf, off + 8));
+                    cls.Add(Marshal.ReadByte(buf, off + 18));
+                }
+                off += size;
+            }
+            if (cls.Count == 0) return new uint[0];
+            byte max = 0, min = 255;
+            foreach (byte c in cls) { if (c > max) max = c; if (c < min) min = c; }
+            if (max == min) return new uint[0];
+            var p = new List<uint>();
+            for (int i = 0; i < ids.Count; i++) if (cls[i] == max) p.Add(ids[i]);
+            return p.ToArray();
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    public static bool IsHybrid() { return PerformanceIds().Length > 0; }
+
+    // Prefere os núcleos P para o processo. Devolve quantos núcleos lógicos ficaram (0 = nada feito).
+    public static int PreferPerformance(int pid) {
+        uint[] ids = PerformanceIds();
+        if (ids.Length == 0) return 0;
+        IntPtr h = OpenProcess(0x2000 /* PROCESS_SET_LIMITED_INFORMATION */, false, pid);
+        if (h == IntPtr.Zero) return 0;
+        try { return SetProcessDefaultCpuSets(h, ids, (uint)ids.Length) ? ids.Length : 0; }
+        finally { CloseHandle(h); }
+    }
+}
+'@
+}
+
 function Read-ABJsonFile([string]$Path) {
     if (-not (Test-Path $Path)) { return $null }
     try { return (Get-Content -Path $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
@@ -251,7 +317,7 @@ function Get-ABSessionCfg {
     $def = [ordered]@{
         StopServices = $true
         Services = @('SysMain', 'WSearch', 'wuauserv', 'BITS', 'DoSvc', 'Spooler', 'DiagTrack', 'MapsBroker')
-        PowerPlan = $true; PurgeRam = $true; SmartPurge = $false; Notifications = $true; HighPriority = $true
+        PowerPlan = $true; PurgeRam = $true; SmartPurge = $false; Notifications = $true; HighPriority = $true; PCoresOnly = $false
         CloseApps = @(); RestartApps = $true
     }
     $f = Read-ABJsonFile $Global:AB_GameCfgFile
@@ -274,8 +340,8 @@ function Get-ABBestScheme {
 }
 
 function Start-ABGameSession {
-    if ((Get-Command Test-ABPro -ErrorAction SilentlyContinue) -and -not (Test-ABPro)) { Add-ABSessionTrial }
     param([string]$Proc, [int]$ProcId, [string]$Name)
+    if ((Get-Command Test-ABPro -ErrorAction SilentlyContinue) -and -not (Test-ABPro)) { Add-ABSessionTrial }
     $cfg = Get-ABSessionCfg
     $s = [ordered]@{ Game = $Name; Proc = $Proc; Pid = $ProcId; Started = (Get-Date).ToString('o')
                      Services = @(); Scheme = ''; NotifSet = $false; NotifExisted = $false; Notif = 0; Closed = @(); Purges = 0; LastPurge = '' }
@@ -309,6 +375,12 @@ function Start-ABGameSession {
     }
     if ($cfg.PurgeRam) { try { [void][ABNative]::MemoryCommand(4) } catch {} }
     if ($cfg.HighPriority) { try { (Get-Process -Id $ProcId -ErrorAction Stop).PriorityClass = 'High' } catch {} }
+    if ($cfg.PCoresOnly) {
+        try {
+            $n = [ABCpuSets]::PreferPerformance($ProcId)
+            if ($n -gt 0) { $s.PCores = $n; Write-ABLog "Sessão: jogo preso nos $n núcleos de desempenho (P-cores)" }
+        } catch { Write-ABLog "Núcleos de desempenho: $($_.Exception.Message)" 'AVISO' }
+    }
     Write-ABJsonFile $Global:AB_SessionFile $s
     Write-ABLog "Sessão de jogo iniciada: $Name ($Proc) — serviços pausados: $($s.Services -join ', ')"
     return "Sessão de jogo iniciada: $Name"

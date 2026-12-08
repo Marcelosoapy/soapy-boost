@@ -69,6 +69,22 @@ function Start-ABApplyUpdate {
 # ---------------------------------------------------------------------
 #  Licença: pede ao servidor um código renovado (assinaturas Mensal/Anual)
 # ---------------------------------------------------------------------
+# Configuração na conta: guarda / baixa o mesmo conteúdo do "Exportar configuração"
+function Invoke-ABCloudConfig([string]$Token, [string]$Action, $Settings) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $o = @{ action = $Action; token = $Token.Trim() }
+    if ($Action -eq 'settings_put') { $o.settings = $Settings; $o.computer = $env:COMPUTERNAME }
+    $body = ConvertTo-Json -InputObject $o -Depth 10 -Compress
+    $hdr = @{ apikey = $Global:AB_Config.LicenseApiKey }
+    try {
+        return Invoke-RestMethod -Uri $Global:AB_Config.LicenseApi -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -Headers $hdr -UseBasicParsing -TimeoutSec 25 -ErrorAction Stop
+    } catch {
+        $msg = $_.Exception.Message
+        try { $j = $_.ErrorDetails.Message | ConvertFrom-Json; if ($j.error) { $msg = $j.error } } catch {}
+        throw $msg
+    }
+}
+
 function Get-ABLicenseRefresh([string]$Token) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $body = @{ action = 'refresh'; token = $Token.Trim() } | ConvertTo-Json -Compress

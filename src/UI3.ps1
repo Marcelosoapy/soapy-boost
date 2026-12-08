@@ -106,6 +106,7 @@ function Build-ABAccountPage {
         @('Limpeza de temporários, lixeira e DNS', '✔', '✔'),
         @('Limpezas avançadas e manutenção', '—', '✔'),
         @('Monitor ao vivo e benchmark', '✔', '✔'),
+        @('Contador de FPS no jogo + Ctrl+Alt+F', '✔', '✔'),
         @('Histórico de benchmarks', "Últimos $($Global:ABFreeBenchKeep)", 'Ilimitado'),
         @('Sessão de jogo automática', "$($Global:ABFreeSessionTrials) testes", 'Ilimitada'),
         @('Perfis prontos e ajustes por jogo', '—', '✔'),
@@ -118,6 +119,8 @@ function Build-ABAccountPage {
         @('Saúde do PC (drivers, discos, temperatura)', '✔', '✔'),
         @('Manutenção automática semanal', '—', '✔'),
         @('Imagem do benchmark para compartilhar', '✔', '✔'),
+        @('Programas da inicialização', 'Ver', 'Ligar / desligar'),
+        @('Configuração salva na sua conta', '—', '✔'),
         @('Exportar / importar configuração', '—', '✔'),
         @('Backup e desfazer tudo', '✔', '✔')
     )

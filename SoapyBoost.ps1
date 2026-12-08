@@ -54,6 +54,7 @@ try {
     . (Join-Path $PSScriptRoot 'src\Health.ps1')
     . (Join-Path $PSScriptRoot 'src\Background.ps1')
     . (Join-Path $PSScriptRoot 'src\Licensing.ps1')
+    . (Join-Path $PSScriptRoot 'src\Overlay.ps1')
     . (Join-Path $PSScriptRoot 'src\Updater.ps1')
     . (Join-Path $PSScriptRoot 'src\UI.ps1')
     . (Join-Path $PSScriptRoot 'src\UI2.ps1')
