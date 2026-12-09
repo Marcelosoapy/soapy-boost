@@ -317,7 +317,7 @@ Add-ABTweak @{
     Title = 'Desativar otimizações de tela cheia (FSO) — global'
     Desc = 'Força a tela cheia exclusiva "clássica" nos jogos que a pedem, em vez da tela cheia otimizada do Windows.'
     Gain = 'Pode reduzir input lag e stutter em jogos DirectX 9/11 mais antigos.'
-    Warn = 'No Windows 10/11 atual a tela cheia otimizada costuma ter a mesma latência e um Alt+Tab muito mais rápido. Teste com e sem — o resultado varia por jogo.'
+    Warn = 'No Windows 10/11 atual a tela cheia otimizada costuma ter a mesma latência e um Alt+Tab muito mais rápido. Teste com e sem — o resultado varia por jogo. Com este ajuste ligado, o contador de FPS do Soapy Boost (e de qualquer programa externo) não aparece nos jogos em tela cheia.'
     Reg = @(
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehaviorMode'; V = 2; Off = 0 }
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_HonorUserFSEBehaviorMode'; V = 1 }

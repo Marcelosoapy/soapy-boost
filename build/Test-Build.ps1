@@ -100,6 +100,8 @@ try {
     $s2 = $fc2.Stats(77)
     if ([math]::Abs($s2[0] - 100) -lt 0.5 -and [math]::Abs($s2[1] - 100) -lt 0.5) { Ok 'Contador separa a sobreposição do jogo (100 FPS, 1% low 100)' } else { Bad "Contador misturou cadeias: $($s2[0]) / $($s2[1])" }
     $null = [ABFrameCounter]::ForegroundFullscreen(); Ok 'Detecção de tela cheia carregada'
+    $fcx = Get-ABOverlayFsoConflicts
+    if ($null -ne $fcx -and $null -ne $fcx.Any) { Ok "Conflito de tela cheia verificado (global: $($fcx.Global), jogos: $(@($fcx.Games).Count))" } else { Bad 'Verificação de conflito de tela cheia falhou' }
     # contagem pelo relógio do PresentMon (TimeInSeconds): 200 quadros a cada 5 ms = 200 FPS, mesmo com frametime errado na coluna
     $fc3 = New-Object ABFrameCounter
     $fc3.Feed('Application,ProcessID,SwapChainAddress,Runtime,SyncInterval,PresentFlags,Dropped,TimeInSeconds,MsBetweenPresents')

@@ -437,6 +437,7 @@ function New-ABGameCard($g, $defList) {
         $cb.Content = $Global:ABGameOpts[$k]
         $cb.IsChecked = (Test-ABGameOption $g $k $defList)
         $cb.Tag = @{ Exe = $g.Exe; Opt = $k }
+        if ($k -eq 'Fso') { $cb.ToolTip = 'Força a tela cheia exclusiva. Com isso, o contador de FPS (nosso ou de qualquer programa externo) não aparece por cima do jogo.' }
         $cb.Add_Click({
             $want = [bool]$this.IsChecked
             if ($want -and -not (Test-ABPro) -and ($this.Tag.Opt -ne 'Session' -or (Get-ABSessionTrialsLeft) -le 0)) {
@@ -445,7 +446,8 @@ function New-ABGameCard($g, $defList) {
             $gg = @(Get-ABGames | Where-Object { $_.Exe -eq $this.Tag.Exe })[0]
             try {
                 Set-ABGameOption $gg $this.Tag.Opt $want
-                Show-ABToast "$(if ($want) { '✔' } else { '↩' })  $($gg.Name): $($Global:ABGameOpts[$this.Tag.Opt]) $(if ($want) { 'ativado' } else { 'desativado' })." 'ok'
+                if ($want -and $this.Tag.Opt -eq 'Fso') { Show-ABToast "✔  $($gg.Name): sem otimização de tela cheia. Atenção: em tela cheia o contador de FPS não vai aparecer neste jogo." 'warn' }
+                else { Show-ABToast "$(if ($want) { '✔' } else { '↩' })  $($gg.Name): $($Global:ABGameOpts[$this.Tag.Opt]) $(if ($want) { 'ativado' } else { 'desativado' })." 'ok' }
             } catch { $this.IsChecked = -not $want; Show-ABToast "Não foi possível: $($_.Exception.Message)" 'err' }
         })
         [void]$opts.Children.Add($cb)

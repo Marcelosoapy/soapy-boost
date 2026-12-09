@@ -338,6 +338,30 @@ function Get-ABOverlayGamePid {
     return 0
 }
 
+# Ajustes do próprio app que forçam a tela cheia exclusiva: com eles, nenhuma janela externa
+# (o nosso contador incluído) consegue aparecer por cima do jogo.
+function Get-ABOverlayFsoConflicts {
+    $glob = $false
+    try { $t = Get-ABTweak 'gpu_fso'; if ($t) { $glob = [bool](Test-ABTweak $t) } } catch {}
+    $games = @()
+    foreach ($g in @(Get-ABGames)) { try { if (Test-ABGameOption $g 'Fso') { $games += $g } } catch {} }
+    return [pscustomobject]@{ Global = $glob; Games = $games; Any = ($glob -or $games.Count -gt 0) }
+}
+
+# Avisa uma vez por jogo aberto quando o contador está ligado mas o FSO desligado vai escondê-lo
+function Test-ABOverlayFsoWarn([int]$GamePid) {
+    if (-not $Global:ABOverlayFsoWarned) { $Global:ABOverlayFsoWarned = @{} }
+    if ($Global:ABOverlayFsoWarned.ContainsKey($GamePid)) { return }
+    $Global:ABOverlayFsoWarned[$GamePid] = $true
+    $exe = ''; try { $exe = (Get-Process -Id $GamePid -ErrorAction Stop).Path } catch {}
+    $c = Get-ABOverlayFsoConflicts
+    $hit = $c.Global -or [bool](@($c.Games | Where-Object { $exe -and $_.Exe -eq $exe }).Count)
+    if (-not $hit) { return }
+    $msg = 'O contador de FPS pode não aparecer neste jogo: a otimização de tela cheia (FSO) está desligada e o jogo roda em tela cheia exclusiva. Veja como resolver na página Monitor.'
+    try { Show-ABToast "⚠  $msg" 'warn' } catch {}
+    try { Show-ABTrayTip 'Contador escondido pelo modo de tela cheia' $msg } catch {}
+}
+
 # FPS: verde ≥ 100, amarelo ≥ 50. 1% low: comparado ao próprio FPS (o que importa é a estabilidade)
 function Get-ABFpsColor($fps) {
     if ([double]::IsNaN($fps)) { return '#B2BACB' }
@@ -362,7 +386,7 @@ function Update-ABOverlay {
         if ($w.Visibility -ne 'Hidden') { $w.Visibility = 'Hidden' }
         return
     }
-    if ($w.Visibility -ne 'Visible') { $w.Visibility = 'Visible'; Set-ABOverlayPosition }
+    if ($w.Visibility -ne 'Visible') { $w.Visibility = 'Visible'; Set-ABOverlayPosition; Test-ABOverlayFsoWarn $gp }
     $st = $fc.Stats($gp)
     $fps = $st[0]; $low = $st[1]; $ft = $st[2]
     $s = $null
@@ -523,7 +547,10 @@ function Add-ABOverlaySection {
     $card = New-ABElement @"
 <Border Style="{DynamicResource Card}" BorderBrush="#448B5CF6">
   <StackPanel>
-    <TextBlock Style="{DynamicResource Body}" Text="O FPS é medido pelo Intel PresentMon, direto no Windows: nada é injetado no jogo, então é seguro com anti-cheat (Vanguard, EAC, BattlEye). O contador aparece em jogos no modo JANELA ou TELA CHEIA SEM BORDAS; em tela cheia exclusiva o Windows não deixa nada ficar por cima."/>
+    <TextBlock Style="{DynamicResource Body}" Text="O FPS é medido pelo Intel PresentMon, direto no Windows: nada é injetado no jogo, então é seguro com anti-cheat (Vanguard, VAC, EAC, BattlEye)."/>
+    <Border Background="#1AFFB547" BorderBrush="#66FFB547" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+      <TextBlock Style="{DynamicResource Body}" TextWrapping="Wrap"><Run Text="⚠  Não aparece no jogo? " Foreground="#FFB547" FontWeight="SemiBold"/><Run Text="Em tela cheia exclusiva o Windows não deixa nenhum programa externo ficar por cima do jogo. No jogo, em Vídeo › Modo de exibição, escolha Janela sem bordas (ou Tela cheia em janela). Valorant e CS2 vêm em tela cheia exclusiva por padrão. Com a otimização de tela cheia do Windows ligada, a latência é praticamente a mesma."/></TextBlock>
+    </Border>
     <WrapPanel Margin="0,14,0,0">
       <Button x:Name="Tg" Style="{DynamicResource $(if ($on) { 'GhostButton' } else { 'PrimaryButton' })}" Content="$(if ($on) { 'Desligar contador' } else { 'Ligar contador' })" Margin="0,0,10,0"/>
       <ComboBox x:Name="Corner" Style="{DynamicResource Combo}" Width="220" Margin="0,0,10,0"/>
@@ -558,5 +585,37 @@ function Add-ABOverlaySection {
     $au = $card.FindName('Auto'); $au.IsChecked = $cfg.Auto
     $au.Add_Click({ Set-ABPref 'OverlayAuto' ([bool]$this.IsChecked) })
     Add-ABPage $card
+    Add-ABOverlayFsoCard
     Add-ABOverlayAnalysisCard
+}
+
+# Mostra só quando um ajuste do próprio app está escondendo o contador, com o botão para resolver
+function Add-ABOverlayFsoCard {
+    $c = Get-ABOverlayFsoConflicts
+    if (-not $c.Any) { return }
+    $where = @()
+    if ($c.Global) { $where += '• "Desativar otimizações de tela cheia (FSO) — global", na página Placa de vídeo' }
+    foreach ($g in $c.Games) { $where += "• ""Sem otimização de tela cheia"" no perfil de $($g.Name)" }
+    $card = New-ABElement @"
+<Border Style="{DynamicResource Card}" BorderBrush="#99FF5C7A">
+  <StackPanel>
+    <TextBlock Text="O contador vai ficar escondido nestes jogos" Foreground="#FF5C7A" FontWeight="SemiBold" FontSize="15"/>
+    <TextBlock x:Name="Msg" Style="{DynamicResource Body}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+    <WrapPanel Margin="0,14,0,0">
+      <Button x:Name="Fix" Style="{DynamicResource PrimaryButton}" Content="Religar a otimização de tela cheia"/>
+    </WrapPanel>
+  </StackPanel>
+</Border>
+"@
+    $card.FindName('Msg').Text = "Estes ajustes desligam a otimização de tela cheia do Windows e forçam a tela cheia exclusiva, em que nenhum contador externo consegue aparecer:`n$($where -join "`n")`n`nReligar a otimização mantém a mesma latência na maioria dos jogos atuais e deixa o Alt+Tab mais rápido."
+    $card.FindName('Fix').Add_Click({
+        $c2 = Get-ABOverlayFsoConflicts; $err = @()
+        if ($c2.Global) { $r = Invoke-ABTweak (Get-ABTweak 'gpu_fso') -Revert; if (-not $r.Ok) { $err += $r.Error } }
+        foreach ($g in $c2.Games) { try { Set-ABGameOption $g 'Fso' $false } catch { $err += $_.Exception.Message } }
+        $Global:ABOverlayFsoWarned = @{}
+        if ($err.Count) { Show-ABToast "Não foi possível religar tudo: $($err[0])" 'err' }
+        else { Show-ABToast '✔  Otimização de tela cheia religada. Feche e abra o jogo para valer.' 'ok' }
+        Show-ABPage 'monitor'
+    })
+    Add-ABPage $card
 }
