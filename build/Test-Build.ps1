@@ -93,6 +93,13 @@ try {
     if ([math]::Abs($st[0] - 100) -lt 0.5 -and [math]::Abs($st[1] - 100) -lt 0.5) { Ok "Contador de FPS: 10 ms por quadro = $([math]::Round($st[0])) FPS" } else { Bad "Contador de FPS calculou $($st[0]) / $($st[1])" }
     if ($fc.Busiest() -eq 4242) { Ok 'Contador acha o processo que está renderizando' } else { Bad 'Busiest() não achou o jogo' }
     if ([double]::IsNaN($fc.Stats(1)[0])) { Ok 'Sem quadros = sem número' } else { Bad 'Stats de processo sem quadros deveria ser NaN' }
+    # jogo (10 ms) + sobreposição da Steam no mesmo processo (33 ms): a média tem que ser só do jogo
+    $fc2 = New-Object ABFrameCounter
+    $fc2.Feed('Application,ProcessID,SwapChainAddress,PresentRuntime,MsBetweenPresents')
+    for ($k = 0; $k -lt 300; $k++) { $fc2.Feed("jogo.exe,77,0x00AA,DXGI,10.0"); if ($k % 3 -eq 0) { $fc2.Feed("jogo.exe,77,0x00BB,DXGI,33.3") } }
+    $s2 = $fc2.Stats(77)
+    if ([math]::Abs($s2[0] - 100) -lt 0.5 -and [math]::Abs($s2[1] - 100) -lt 0.5) { Ok 'Contador separa a sobreposição do jogo (100 FPS, 1% low 100)' } else { Bad "Contador misturou cadeias: $($s2[0]) / $($s2[1])" }
+    $null = [ABFrameCounter]::ForegroundFullscreen(); Ok 'Detecção de tela cheia carregada'
 } catch { Bad "Contador de FPS: $($_.Exception.Message)" }
 try { $h = [ABCpuSets]::IsHybrid(); Ok "CPU Sets: híbrido = $h ($([ABCpuSets]::PerformanceIds().Count) núcleos P)" } catch { Bad "CPU Sets: $($_.Exception.Message)" }
 try {

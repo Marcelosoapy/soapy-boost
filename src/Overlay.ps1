@@ -18,13 +18,16 @@ using System.Runtime.InteropServices;
 
 public class ABFrameCounter {
     class Frame { public long At; public double Ms; }
+    class Chain { public int Pid; public LinkedList<Frame> Q = new LinkedList<Frame>(); }
     Process p;
     readonly object gate = new object();
-    readonly Dictionary<int, LinkedList<Frame>> frames = new Dictionary<int, LinkedList<Frame>>();
+    // Uma "cadeia" por processo + swapchain: o jogo e as sobreposições (Steam, Discord...) ficam separados
+    readonly Dictionary<string, Chain> chains = new Dictionary<string, Chain>();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    int colPid = -1, colFt = -1;
+    int colPid = -1, colFt = -1, colSc = -1;
     public volatile string Error = null;
     public volatile int Lines = 0;
+    public long WindowMs = 10000;
 
     public bool Start(string exe) {
         try {
@@ -50,6 +53,7 @@ public class ABFrameCounter {
             for (int i = 0; i < f.Length; i++) {
                 string h = f[i].Trim();
                 if (h == "ProcessID") colPid = i;
+                if (h == "SwapChainAddress") colSc = i;
                 if (h == "MsBetweenPresents" || h == "msBetweenPresents" || (h == "FrameTime" && colFt < 0)) colFt = i;
             }
             return;
@@ -59,25 +63,39 @@ public class ABFrameCounter {
         if (!int.TryParse(f[colPid], out pid)) return;
         if (!double.TryParse(f[colFt], NumberStyles.Float, CultureInfo.InvariantCulture, out ms)) return;
         if (ms <= 0 || ms > 5000) return;
+        string key = pid + "|" + (colSc >= 0 && f.Length > colSc ? f[colSc] : "");
         long now = clock.ElapsedMilliseconds;
         lock (gate) {
-            LinkedList<Frame> q;
-            if (!frames.TryGetValue(pid, out q)) { q = new LinkedList<Frame>(); frames[pid] = q; }
-            q.AddLast(new Frame { At = now, Ms = ms });
-            while (q.Count > 0 && now - q.First.Value.At > 6000) q.RemoveFirst();
+            Chain c;
+            if (!chains.TryGetValue(key, out c)) { c = new Chain { Pid = pid }; chains[key] = c; }
+            c.Q.AddLast(new Frame { At = now, Ms = ms });
+            while (c.Q.Count > 0 && now - c.Q.First.Value.At > WindowMs + 1000) c.Q.RemoveFirst();
         }
     }
 
-    // [fps, 1% low, frametime médio (ms)] do processo; NaN quando não há quadros recentes
+    static int Recent(Chain c, long now, long ms) { int n = 0; foreach (var fr in c.Q) if (now - fr.At <= ms) n++; return n; }
+
+    // A cadeia do jogo = a que mais apresentou quadros nos últimos 2 s
+    Chain MainChain(int pid, long now) {
+        Chain best = null; int bestN = 0;
+        foreach (var c in chains.Values) {
+            if (c.Pid != pid) continue;
+            int n = Recent(c, now, 2000);
+            if (n > bestN) { bestN = n; best = c; }
+        }
+        return best;
+    }
+
+    // [fps, 1% low, frametime médio (ms)] da cadeia principal do processo; NaN quando não há quadros recentes
     public double[] Stats(int pid) {
         double nan = double.NaN;
         long now = clock.ElapsedMilliseconds;
         var recent = new List<double>(); var window = new List<double>();
         lock (gate) {
-            LinkedList<Frame> q;
-            if (!frames.TryGetValue(pid, out q)) return new double[] { nan, nan, nan };
-            foreach (var fr in q) {
-                if (now - fr.At <= 5000) window.Add(fr.Ms);
+            Chain c = MainChain(pid, now);
+            if (c == null) return new double[] { nan, nan, nan };
+            foreach (var fr in c.Q) {
+                if (now - fr.At <= WindowMs) window.Add(fr.Ms);
                 if (now - fr.At <= 1500) recent.Add(fr.Ms);
             }
         }
@@ -85,7 +103,7 @@ public class ABFrameCounter {
         double sum = 0; foreach (double v in recent) sum += v;
         double avg = sum / recent.Count;
         double low = nan;
-        if (window.Count >= 20) {
+        if (window.Count >= 100) {
             window.Sort();
             int k = Math.Max(1, window.Count / 100);
             double w = 0; for (int i = window.Count - k; i < window.Count; i++) w += window[i];
@@ -94,13 +112,13 @@ public class ABFrameCounter {
         return new double[] { 1000.0 / avg, low, avg };
     }
 
-    // Processo que tem mais quadros nos últimos 2 s (o jogo, quando a janela em foco não renderiza)
+    // Processo com mais quadros nos últimos 2 s (o jogo, quando a janela em foco não renderiza)
     public int Busiest() {
         long now = clock.ElapsedMilliseconds; int best = 0, bestN = 0;
         lock (gate) {
-            foreach (var kv in frames) {
-                int n = 0; foreach (var fr in kv.Value) if (now - fr.At <= 2000) n++;
-                if (n > bestN) { bestN = n; best = kv.Key; }
+            foreach (var c in chains.Values) {
+                int n = Recent(c, now, 2000);
+                if (n > bestN) { bestN = n; best = c.Pid; }
             }
         }
         return bestN >= 20 ? best : 0;
@@ -110,6 +128,26 @@ public class ABFrameCounter {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT Mon, Work; public int Flags; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int n);
+
+    // Janela em foco ocupa o monitor inteiro (tela cheia ou sem bordas) e não é a área de trabalho
+    public static bool ForegroundFullscreen() {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return false;
+        var sb = new System.Text.StringBuilder(64); GetClassName(h, sb, 64);
+        string cls = sb.ToString();
+        if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
+        RECT r; if (!GetWindowRect(h, out r)) return false;
+        var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
+        return r.L <= mi.Mon.L && r.T <= mi.Mon.T && r.R >= mi.Mon.R && r.B >= mi.Mon.B;
+    }
 
     public static int ForegroundPid() {
         int pid = 0; IntPtr h = GetForegroundWindow();
@@ -250,25 +288,61 @@ function Set-ABOverlayPosition {
 # ---------------------------------------------------------------------
 #  Atualização (1x por segundo)
 # ---------------------------------------------------------------------
+# Programas que nunca são jogos (o contador some quando eles estão em foco)
+$Global:ABOverlayNotGames = @('explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'discord', 'whatsapp', 'telegram', 'spotify',
+    'steamwebhelper', 'steam', 'epicgameslauncher', 'battle.net', 'eadesktop', 'riotclientux', 'code', 'devenv', 'obs64', 'vlc', 'mpc-hc64',
+    'powerpnt', 'winword', 'excel', 'outlook', 'teams', 'ms-teams', 'slack', 'zoom', 'photoshop', 'premiere pro', 'claude', 'powershell', 'windowsterminal')
+
+function Get-ABOverlayGameNames {
+    if (-not $Global:ABOverlayGameNames -or ((Get-Date) - $Global:ABOverlayGameNamesAt).TotalSeconds -gt 60) {
+        $Global:ABOverlayGameNames = @(Get-ABGames | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Exe).ToLowerInvariant() })
+        $Global:ABOverlayGameNamesAt = Get-Date
+    }
+    return $Global:ABOverlayGameNames
+}
+
+# PID do jogo em foco, ou 0 quando não há jogo (área de trabalho, navegador, Discord…)
+function Get-ABOverlayGamePid {
+    $fp = [ABFrameCounter]::ForegroundPid()
+    if (-not $fp -or $fp -eq $PID) { return 0 }
+    $name = ''; try { $name = (Get-Process -Id $fp -ErrorAction Stop).ProcessName.ToLowerInvariant() } catch { return 0 }
+    if ((Get-ABOverlayGameNames) -contains $name) { return $fp }
+    if ($Global:ABOverlayNotGames -contains $name) { return 0 }
+    if ([ABFrameCounter]::ForegroundFullscreen()) { return $fp }
+    return 0
+}
+
+# FPS: verde ≥ 100, amarelo ≥ 50. 1% low: comparado ao próprio FPS (o que importa é a estabilidade)
 function Get-ABFpsColor($fps) {
     if ([double]::IsNaN($fps)) { return '#B2BACB' }
     if ($fps -ge 100) { return '#3DDC97' }
     if ($fps -ge 50) { return '#FACC15' }
     return '#FF5C7A'
 }
+function Get-ABLowColor($low, $fps) {
+    if ([double]::IsNaN($low) -or [double]::IsNaN($fps) -or $fps -le 0) { return '#B2BACB' }
+    $r = $low / $fps
+    if ($r -ge 0.6) { return '#3DDC97' }
+    if ($r -ge 0.4) { return '#FACC15' }
+    return '#FF5C7A'
+}
 
 function Update-ABOverlay {
-    $r = $Global:ABOverlayRows; $fc = $Global:ABOverlayFc
-    if (-not $r -or -not $fc) { return }
-    $pid0 = [ABFrameCounter]::ForegroundPid()
-    if ($pid0 -eq $PID) { $pid0 = 0 }
-    $st = $fc.Stats($pid0)
-    if ([double]::IsNaN($st[0])) { $b = $fc.Busiest(); if ($b) { $st = $fc.Stats($b) } }
+    $r = $Global:ABOverlayRows; $fc = $Global:ABOverlayFc; $w = $Global:ABOverlayWin
+    if (-not $r -or -not $fc -or -not $w) { return }
+    $gp = Get-ABOverlayGamePid
+    if (-not $gp) {
+        # fora de jogo: esconde (no navegador/área de trabalho o "FPS" não significa nada)
+        if ($w.Visibility -ne 'Hidden') { $w.Visibility = 'Hidden' }
+        return
+    }
+    if ($w.Visibility -ne 'Visible') { $w.Visibility = 'Visible'; Set-ABOverlayPosition }
+    $st = $fc.Stats($gp)
     $fps = $st[0]; $low = $st[1]; $ft = $st[2]
     $s = $null
-    if ($r.Contains('Cpu') -or $r.Contains('Gpu') -or $r.Contains('Ram')) { try { $s = Read-ABSensors } catch {} }
+    try { $s = Read-ABSensors } catch {}
     if ($r.Contains('Fps')) { $r.Fps.Text = "FPS  $(Format-ABNum $fps)"; $r.Fps.Foreground = B (Get-ABFpsColor $fps) }
-    if ($r.Contains('Low')) { $r.Low.Text = "1%   $(Format-ABNum $low)"; $r.Low.Foreground = B (Get-ABFpsColor $low) }
+    if ($r.Contains('Low')) { $r.Low.Text = "1%   $(Format-ABNum $low)"; $r.Low.Foreground = B (Get-ABLowColor $low $fps) }
     if ($r.Contains('Ft')) { $r.Ft.Text = "MS   $(Format-ABNum $ft '{0:N1}')" }
     if ($s) {
         if ($r.Contains('Cpu')) { $r.Cpu.Text = "CPU  $(Format-ABNum $s.CpuUsage)%" + $(if (-not [double]::IsNaN($s.CpuTemp)) { "  $(Format-ABNum $s.CpuTemp)°C" } else { '' }) }
@@ -276,8 +350,17 @@ function Update-ABOverlay {
         if ($r.Contains('Ram')) { $r.Ram.Text = "RAM  $(Format-ABNum $s.RamUsedGB '{0:N1}') GB" }
     }
     if ($fc.Lines -eq 0 -and $fc.Error -and $r.Contains('Fps')) { $r.Fps.Text = 'FPS  indisponível' }
+    # guarda amostras para a análise da partida
+    if (-not [double]::IsNaN($fps) -and $s) {
+        $name = ''; try { $name = (Get-Process -Id $gp -ErrorAction Stop).ProcessName } catch {}
+        if (-not $Global:ABOverlaySamples -or $Global:ABOverlaySamples.Game -ne $name) {
+            $Global:ABOverlaySamples = @{ Game = $name; List = New-Object System.Collections.Generic.List[object] }
+        }
+        $Global:ABOverlaySamples.List.Add(@($fps, $low, $s.CpuUsage, $s.GpuUsage, $s.RamPct))
+        if ($Global:ABOverlaySamples.List.Count -gt 900) { $Global:ABOverlaySamples.List.RemoveAt(0) }
+    }
     # alguns jogos "roubam" o topo: reafirma sem roubar o foco
-    try { $Global:ABOverlayWin.Topmost = $false; $Global:ABOverlayWin.Topmost = $true } catch {}
+    try { $w.Topmost = $false; $w.Topmost = $true } catch {}
 }
 
 # Liga sozinho durante a Sessão de jogo (se o usuário escolheu)
@@ -316,6 +399,92 @@ function Exit-ABOverlay {
     try { $Global:ABOverlayKeyTimer.Stop() } catch {}
     try { if ($Global:ABOverlayKey) { $Global:ABOverlayKey.Dispose(); $Global:ABOverlayKey = $null } } catch {}
     Stop-ABOverlay
+}
+
+# ---------------------------------------------------------------------
+#  Análise da partida: o que está derrubando o 1% low e como resolver
+# ---------------------------------------------------------------------
+function Get-ABMedian($vals) {
+    $a = @($vals | Where-Object { $null -ne $_ -and -not [double]::IsNaN([double]$_) } | Sort-Object)
+    if (-not $a.Count) { return [double]::NaN }
+    return [double]$a[[int][math]::Floor($a.Count / 2)]
+}
+
+function Get-ABOverlayAnalysis {
+    $smp = $Global:ABOverlaySamples
+    if (-not $smp -or $smp.List.Count -lt 30) { return $null }
+    $L = $smp.List
+    $fps = Get-ABMedian ($L | ForEach-Object { $_[0] }); $low = Get-ABMedian ($L | ForEach-Object { $_[1] })
+    $cpu = Get-ABMedian ($L | ForEach-Object { $_[2] }); $gpu = Get-ABMedian ($L | ForEach-Object { $_[3] }); $ram = Get-ABMedian ($L | ForEach-Object { $_[4] })
+    $ratio = $(if ($fps -gt 0 -and -not [double]::IsNaN($low)) { $low / $fps } else { [double]::NaN })
+    $hz = 0; try { $hz = [int]$Global:ABInfo.Display.Hz } catch {}
+    $cap = [int]([math]::Max(60, [math]::Floor($fps * 0.85 / 5) * 5))
+    if ($hz -ge 100 -and $cap -gt ($hz - 3)) { $cap = $hz - 3 }
+    $a = [ordered]@{ Game = $smp.Game; Minutes = [math]::Round($L.Count / 60, 1); Fps = $fps; Low = $low; Ratio = $ratio; Cpu = $cpu; Gpu = $gpu; Ram = $ram; Cap = $cap; Kind = 'ok'; ShowCap = $false; Items = @() }
+    if (-not [double]::IsNaN($ratio) -and $ratio -ge 0.6) {
+        $a.Kind = 'ok'; $a.Items += "Frametime estável: o 1% low está em $([math]::Round($ratio * 100))% do FPS médio. Nada a corrigir."
+        return [pscustomobject]$a
+    }
+    if ($ram -ge 85) { $a.Kind = 'ram'; $a.Items += "Memória RAM em $([math]::Round($ram))% de uso: quando ela enche, o Windows joga dados para o disco e o jogo trava. Feche navegador e apps pesados antes de jogar (Antes da partida) e ligue a limpeza inteligente de RAM na Sessão de jogo." }
+    if ($cpu -ge 85 -and $gpu -lt 95) {
+        if ($a.Kind -eq 'ok') { $a.Kind = 'cpu' }
+        $a.ShowCap = $true
+        $a.Items += "Processador no limite ($([math]::Round($cpu))%) enquanto a placa de vídeo sobra ($([math]::Round($gpu))%). Quando a CPU não dá conta de todos os quadros, alguns demoram muito: é isso que derruba o 1% low. A correção mais eficaz é LIMITAR o FPS um pouco abaixo do que o PC sustenta (sugestão: $cap). Você perde um pouco de FPS médio e ganha quadros regulares, sem travadas."
+        $a.Items += 'Feche o que roda em segundo plano (navegador, Discord com vídeo, launchers) e ligue a Sessão de jogo para este jogo: ela pausa serviços e dá prioridade ao jogo.'
+    } elseif ($gpu -ge 95) {
+        if ($a.Kind -eq 'ok') { $a.Kind = 'gpu' }
+        $a.ShowCap = $true
+        $a.Items += "Placa de vídeo no limite ($([math]::Round($gpu))%). Reduza sombras, reflexos e distância de visão, ou ligue DLSS/FSR no modo Qualidade. Limitar o FPS em $cap também estabiliza os quadros."
+    } elseif ($a.Kind -eq 'ok') {
+        $a.Kind = 'other'
+        $a.Items += 'Nem a CPU nem a GPU estão no limite: travadas assim costumam vir de compilação de shaders (primeiros minutos de jogo), disco lento ou programas em segundo plano. Jogue mais alguns minutos e analise de novo; se continuar, rode a Sessão de jogo e confira a Saúde do PC.'
+    }
+    return [pscustomobject]$a
+}
+
+function Add-ABOverlayAnalysisCard {
+    Add-ABSection 'Análise da partida' 'Descobre o que derruba o 1% low no jogo que você está jogando e corrige'
+    $a = Get-ABOverlayAnalysis
+    if (-not $a) {
+        Add-ABPage (New-ABElement @"
+<Border Style="{DynamicResource Card}"><TextBlock Style="{DynamicResource Body}" Text="Ligue o contador e jogue pelo menos 1 minuto. Depois volte aqui: o Soapy Boost compara FPS, 1% low, CPU, GPU e RAM da partida e mostra a causa das travadas e a correção."/></Border>
+"@)
+        return
+    }
+    $col = switch ($a.Kind) { 'ok' { '#3DDC97' } 'ram' { '#FF5C7A' } default { '#FFB547' } }
+    $items = ($a.Items | ForEach-Object { "<TextBlock Style='{DynamicResource Body}' Margin='0,8,0,0' Text='$(X ("• " + $_))'/>" }) -join ''
+    $card = New-ABElement @"
+<Border Style="{DynamicResource Card}" BorderBrush="$col">
+  <StackPanel>
+    <TextBlock Style="{DynamicResource CardTitle}" Text="$(X $a.Game) — últimos $($a.Minutes) min"/>
+    <TextBlock Style="{DynamicResource Muted}" Margin="0,4,0,0" Text="FPS médio $(Format-ABNum $a.Fps) · 1% low $(Format-ABNum $a.Low) · CPU $(Format-ABNum $a.Cpu)% · GPU $(Format-ABNum $a.Gpu)% · RAM $(Format-ABNum $a.Ram)%"/>
+    $items
+    <WrapPanel x:Name="Act" Margin="0,14,0,0"/>
+  </StackPanel>
+</Border>
+"@
+    $act = $card.FindName('Act')
+    $nv = $false; try { $nv = Test-ABNvidiaPresent } catch {}
+    if ($a.ShowCap) {
+        if ($nv) {
+            $b = Add-ABButton $act "Limitar FPS em $($a.Cap) (driver NVIDIA)" {
+                if (-not (Test-ABPro)) { Show-ABUpgrade 'Limitar FPS pelo driver'; return }
+                try { Set-ABNvValue 'fps' ([uint32]$this.Tag); Show-ABToast "✔  FPS limitado em $($this.Tag) em todos os jogos. Reabra o jogo e compare o 1% low no contador." 'ok' }
+                catch { Show-ABToast "Não foi possível: $($_.Exception.Message)" 'err' }
+            } $a.Cap -Primary
+        } else {
+            [void]$act.Children.Add((New-ABElement "<TextBlock Style='{DynamicResource Body}' Margin='0,0,0,8' Text='Para limitar: use o limitador do próprio jogo ou, na AMD, o Frame Rate Target Control do Adrenalin em $($a.Cap).'/>"))
+        }
+    }
+    if ($nv) {
+        try { if ([int](Get-ABNvState)['fps'] -gt 0) { [void](Add-ABButton $act 'Remover limite de FPS' { try { Set-ABNvValue 'fps' 0; Show-ABToast '↩  Limite de FPS removido.' 'ok' } catch { Show-ABToast "Erro: $($_.Exception.Message)" 'err' } }) } } catch {}
+    }
+    if ($a.Kind -ne 'ok') {
+        [void](Add-ABButton $act 'Abrir Sessão de jogo' { Show-ABPage 'games' })
+        [void](Add-ABButton $act 'Antes da partida' { Show-ABPage 'focus' })
+    }
+    [void](Add-ABButton $act 'Analisar de novo' { Show-ABPage 'monitor' })
+    Add-ABPage $card
 }
 
 # ---------------------------------------------------------------------
@@ -363,4 +532,5 @@ function Add-ABOverlaySection {
     $au = $card.FindName('Auto'); $au.IsChecked = $cfg.Auto
     $au.Add_Click({ Set-ABPref 'OverlayAuto' ([bool]$this.IsChecked) })
     Add-ABPage $card
+    Add-ABOverlayAnalysisCard
 }
