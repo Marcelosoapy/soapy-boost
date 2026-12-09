@@ -373,7 +373,7 @@ function Start-ABGameSession {
             if ($path -and $s.Closed -notcontains $path) { $s.Closed += $path }
         }
     }
-    if ($cfg.PurgeRam) { try { [void][ABNative]::MemoryCommand(4) } catch {} }
+    if ($cfg.PurgeRam) { try { [void][ABNative]::MemoryCommand(5) } catch {} }   # só o cache de baixa prioridade: o jogo não precisa reler tudo do disco
     if ($cfg.HighPriority) { try { (Get-Process -Id $ProcId -ErrorAction Stop).PriorityClass = 'High' } catch {} }
     if ($cfg.PCoresOnly) {
         try {

@@ -86,7 +86,7 @@ function Start-ABFocus {
     }
     Start-Sleep -Milliseconds 2500
     foreach ($c in $closed) { Get-Process -Name $c.P -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
-    if ((Test-ABPro)) { try { [void][ABNative]::MemoryCommand(4) } catch {} }   # Pro: libera a RAM em espera
+    if ((Test-ABPro)) { try { [void][ABNative]::MemoryCommand(5) } catch {} }   # Pro: libera o cache em espera de baixa prioridade
     Set-ABState 'FOCUS_CLOSED' (ConvertTo-Json -InputObject @($closed) -Compress)
     Write-ABLog "Antes da partida: $($closed.Count) programa(s) fechado(s), ~$([math]::Round($freed / 1MB)) MB liberados"
     return [pscustomobject]@{ Count = $closed.Count; MB = [math]::Round($freed / 1MB); Names = @($closed | ForEach-Object { $_.P }) }

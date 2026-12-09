@@ -1009,9 +1009,9 @@ function Update-ABMeters {
 }
 
 function Invoke-ABQuickClean {
-    $ids = $(if (Test-ABPro) { @('clean_temp', 'clean_wer', 'clean_do', 'clean_ram') } else { @('clean_temp', 'net_flushdns') })
+    $ids = $(if (Test-ABPro) { @('clean_temp', 'clean_wer', 'clean_do', 'net_flushdns') } else { @('clean_temp', 'net_flushdns') })
     $lst = ($ids | ForEach-Object { '•  ' + (Get-ABCleaner $_).Title }) -join "`n"
-    $extra = $(if (Test-ABPro) { '' } else { "`n`nNo Pro a limpeza rápida também libera a RAM em standby, relatórios de erro e o cache de entrega." })
+    $extra = $(if (Test-ABPro) { '' } else { "`n`nNo Pro a limpeza rápida também apaga relatórios de erro e o cache de entrega." })
     if (-not (Show-ABDialog 'Limpeza rápida' "Vai rodar:`n`n$lst`n`nNada pessoal é apagado.$extra" 'Limpar agora' 'Cancelar')) { return }
     Start-ABJob 'Limpeza rápida…' {
         param($ids)

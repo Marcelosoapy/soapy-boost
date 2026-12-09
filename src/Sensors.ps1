@@ -183,6 +183,9 @@ function ConvertTo-ABNum($v) {
 
 # Leitura instantânea de todos os sensores (NaN = indisponível)
 function Read-ABSensors {
+    # Uma leitura vale para todos (Monitor, contador no jogo, Painel): duas coletas a poucos ms
+    # de distância fazem o Windows medir num intervalo minúsculo e a CPU "salta" para 100%.
+    if ($Global:ABSensLast -and ((Get-Date) - $Global:ABSensLast.Time).TotalMilliseconds -lt 900) { return $Global:ABSensLast }
     Start-ABSensors
     $s = $Global:ABSens; $p = $s.Pdh; $i = $s.Idx
     $p.Collect()
@@ -231,7 +234,8 @@ function Read-ABSensors {
             $mu = ConvertTo-ABNum $f[4]; if (-not [double]::IsNaN($mu)) { $o.VramGB = $mu / 1024 }
         }
     }
-    return [pscustomobject]$o
+    $Global:ABSensLast = [pscustomobject]$o
+    return $Global:ABSensLast
 }
 
 function Format-ABNum($v, [string]$fmt = '{0:N0}', [string]$na = '—') {

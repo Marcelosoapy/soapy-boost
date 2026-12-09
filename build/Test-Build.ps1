@@ -100,6 +100,12 @@ try {
     $s2 = $fc2.Stats(77)
     if ([math]::Abs($s2[0] - 100) -lt 0.5 -and [math]::Abs($s2[1] - 100) -lt 0.5) { Ok 'Contador separa a sobreposição do jogo (100 FPS, 1% low 100)' } else { Bad "Contador misturou cadeias: $($s2[0]) / $($s2[1])" }
     $null = [ABFrameCounter]::ForegroundFullscreen(); Ok 'Detecção de tela cheia carregada'
+    # contagem pelo relógio do PresentMon (TimeInSeconds): 200 quadros a cada 5 ms = 200 FPS, mesmo com frametime errado na coluna
+    $fc3 = New-Object ABFrameCounter
+    $fc3.Feed('Application,ProcessID,SwapChainAddress,Runtime,SyncInterval,PresentFlags,Dropped,TimeInSeconds,MsBetweenPresents')
+    for ($k = 0; $k -lt 400; $k++) { $fc3.Feed(("jogo.exe,88,0x1,DXGI,0,0,0,{0},5.0" -f ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.000000}', $k * 0.005)))) }
+    $s3 = $fc3.Stats(88)
+    if ([math]::Abs($s3[0] - 200) -lt 1) { Ok "FPS contado pelo relógio do PresentMon: $([math]::Round($s3[0]))" } else { Bad "FPS por contagem errado: $($s3[0])" }
 } catch { Bad "Contador de FPS: $($_.Exception.Message)" }
 try { $h = [ABCpuSets]::IsHybrid(); Ok "CPU Sets: híbrido = $h ($([ABCpuSets]::PerformanceIds().Count) núcleos P)" } catch { Bad "CPU Sets: $($_.Exception.Message)" }
 try {

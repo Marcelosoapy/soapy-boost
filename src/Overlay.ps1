@@ -17,27 +17,40 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 
 public class ABFrameCounter {
-    class Frame { public long At; public double Ms; }
+    class Frame { public long At; public double Ms; public double T; }
     class Chain { public int Pid; public LinkedList<Frame> Q = new LinkedList<Frame>(); }
     Process p;
     readonly object gate = new object();
     // Uma "cadeia" por processo + swapchain: o jogo e as sobreposições (Steam, Discord...) ficam separados
     readonly Dictionary<string, Chain> chains = new Dictionary<string, Chain>();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    int colPid = -1, colFt = -1, colSc = -1;
+    int colPid = -1, colFt = -1, colSc = -1, colT = -1;
+    double tScale = 1.0;   // TimeInSeconds (v1) vem em segundos; CPUStartTime (v2) em ms
+    string exePath; bool retried;
     public volatile string Error = null;
     public volatile int Lines = 0;
     public long WindowMs = 10000;
 
-    public bool Start(string exe) {
+    public bool Start(string exe) { exePath = exe; return Launch(true); }
+
+    // Métricas clássicas (MsBetweenPresents, as mesmas do CapFrameX/Afterburner). Se esta versão
+    // do PresentMon não aceitar a opção, reinicia sem ela.
+    bool Launch(bool v1) {
         try {
-            var si = new ProcessStartInfo(exe,
-                "--output_stdout --no_console_stats --stop_existing_session --session_name SoapyBoostOverlay");
+            var si = new ProcessStartInfo(exePath,
+                "--output_stdout --no_console_stats --stop_existing_session --session_name SoapyBoostOverlay" + (v1 ? " --v1_metrics" : ""));
             si.UseShellExecute = false; si.RedirectStandardOutput = true; si.RedirectStandardError = true; si.CreateNoWindow = true;
             p = new Process(); p.StartInfo = si;
             p.OutputDataReceived += (s, e) => { if (e.Data != null) Feed(e.Data); };
             p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) Error = e.Data; };
             p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            if (v1) {
+                var me = this;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => {
+                    System.Threading.Thread.Sleep(2500);
+                    try { if (!me.retried && me.p.HasExited && me.Lines == 0) { me.retried = true; me.Error = null; me.Launch(false); } } catch { }
+                });
+            }
             return true;
         } catch (Exception ex) { Error = ex.Message; return false; }
     }
@@ -54,6 +67,8 @@ public class ABFrameCounter {
                 string h = f[i].Trim();
                 if (h == "ProcessID") colPid = i;
                 if (h == "SwapChainAddress") colSc = i;
+                if (h == "TimeInSeconds") { colT = i; tScale = 1000.0; }
+                if (h == "CPUStartTime" && colT < 0) { colT = i; tScale = 1.0; }
                 if (h == "MsBetweenPresents" || h == "msBetweenPresents" || (h == "FrameTime" && colFt < 0)) colFt = i;
             }
             return;
@@ -63,12 +78,14 @@ public class ABFrameCounter {
         if (!int.TryParse(f[colPid], out pid)) return;
         if (!double.TryParse(f[colFt], NumberStyles.Float, CultureInfo.InvariantCulture, out ms)) return;
         if (ms <= 0 || ms > 5000) return;
+        double t = double.NaN;
+        if (colT >= 0 && f.Length > colT) { double tv; if (double.TryParse(f[colT], NumberStyles.Float, CultureInfo.InvariantCulture, out tv)) t = tv * tScale; }
         string key = pid + "|" + (colSc >= 0 && f.Length > colSc ? f[colSc] : "");
         long now = clock.ElapsedMilliseconds;
         lock (gate) {
             Chain c;
             if (!chains.TryGetValue(key, out c)) { c = new Chain { Pid = pid }; chains[key] = c; }
-            c.Q.AddLast(new Frame { At = now, Ms = ms });
+            c.Q.AddLast(new Frame { At = now, Ms = ms, T = t });
             while (c.Q.Count > 0 && now - c.Q.First.Value.At > WindowMs + 1000) c.Q.RemoveFirst();
         }
     }
@@ -91,6 +108,7 @@ public class ABFrameCounter {
         double nan = double.NaN;
         long now = clock.ElapsedMilliseconds;
         var recent = new List<double>(); var window = new List<double>();
+        double fpsCount = nan;
         lock (gate) {
             Chain c = MainChain(pid, now);
             if (c == null) return new double[] { nan, nan, nan };
@@ -98,10 +116,18 @@ public class ABFrameCounter {
                 if (now - fr.At <= WindowMs) window.Add(fr.Ms);
                 if (now - fr.At <= 1500) recent.Add(fr.Ms);
             }
+            // FPS como a Steam e os jogos contam: quadros apresentados no último segundo (relógio do PresentMon)
+            var last = c.Q.Last;
+            if (last != null && !double.IsNaN(last.Value.T)) {
+                double tEnd = last.Value.T, tFirst = tEnd; int n = 0;
+                for (var nd = last; nd != null && tEnd - nd.Value.T <= 1000.0 && !double.IsNaN(nd.Value.T); nd = nd.Previous) { tFirst = nd.Value.T; n++; }
+                if (n >= 3 && tEnd - tFirst > 200) fpsCount = (n - 1) * 1000.0 / (tEnd - tFirst);
+            }
         }
         if (recent.Count < 2) return new double[] { nan, nan, nan };
         double sum = 0; foreach (double v in recent) sum += v;
         double avg = sum / recent.Count;
+        if (!double.IsNaN(fpsCount)) avg = 1000.0 / fpsCount;
         double low = nan;
         if (window.Count >= 100) {
             window.Sort();

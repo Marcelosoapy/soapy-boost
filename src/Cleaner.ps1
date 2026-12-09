@@ -3,6 +3,20 @@
 #  (Os blocos Run rodam em segundo plano, sem travar a interface)
 # =====================================================================
 
+# Limpeza com prioridade de disco "em segundo plano": o Windows atende primeiro o jogo e os outros programas
+if (-not ('ABIoPrio' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ABIoPrio {
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern bool SetThreadPriority(IntPtr h, int p);
+    public static bool Begin() { return SetThreadPriority(GetCurrentThread(), 0x00010000); }  // THREAD_MODE_BACKGROUND_BEGIN
+    public static bool End()   { return SetThreadPriority(GetCurrentThread(), 0x00020000); }  // THREAD_MODE_BACKGROUND_END
+}
+'@
+}
+
 function Format-ABSize([double]$b) {
     if ($b -ge 1GB) { return ('{0:N2} GB' -f ($b / 1GB)) }
     if ($b -ge 1MB) { return ('{0:N0} MB' -f ($b / 1MB)) }
@@ -24,16 +38,22 @@ function Get-ABPathSize {
 function Clear-ABPaths {
     param([string[]]$Paths)
     $Paths = @($Paths | Where-Object { $_ } | Select-Object -Unique)
-    $before = Get-ABPathSize $Paths
-    foreach ($p in $Paths) {
-        if (Test-Path -LiteralPath $p) {
-            Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    $bg = $false; try { $bg = [ABIoPrio]::Begin() } catch {}
+    try {
+        $before = Get-ABPathSize $Paths
+        foreach ($p in $Paths) {
+            if (Test-Path -LiteralPath $p) {
+                $n = 0
+                Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                    # pausa curta a cada lote: o disco nunca fica 100% ocupado só com a limpeza
+                    if ((++$n % 200) -eq 0) { Start-Sleep -Milliseconds 30 }
+                }
             }
         }
-    }
-    $after = Get-ABPathSize $Paths
-    return [math]::Max(0, $before - $after)
+        $after = Get-ABPathSize $Paths
+        return [math]::Max(0, $before - $after)
+    } finally { if ($bg) { try { [void][ABIoPrio]::End() } catch {} } }
 }
 
 function Get-ABMemLists {
@@ -109,13 +129,12 @@ $Global:ABCleaners = @(
     }
     @{
         Id = 'clean_ram'; Cat = 'memory'; Level = 'Situacional'; Button = 'Limpar RAM'
-        Title = 'Limpar RAM (lista standby + working sets)'
-        Desc = 'Libera a memória que o Windows mantém como cache (standby) e pede para os programas devolverem a RAM que não estão usando.'
+        Title = 'Limpar RAM (cache em espera)'
+        Desc = 'Libera a memória que o Windows mantém como cache de arquivos (lista standby). Não força os programas abertos a devolverem memória: isso mandaria tudo para o arquivo de paginação e deixaria o disco em 100%.'
         Gain = 'Útil em PCs com 8–16 GB quando um jogo começa a engasgar depois de muito tempo aberto com navegador/Discord.'
         Warn = 'O efeito é temporário: o Windows volta a encher o cache — isso é normal e bom. Programas em segundo plano podem demorar um pouco mais na próxima vez que você abrir. Não é "FPS grátis".'
         Run = {
             $b = Get-ABMemLists
-            $r1 = [ABNative]::MemoryCommand(2)
             $r2 = [ABNative]::MemoryCommand(4)
             Start-Sleep -Milliseconds 600
             $a = Get-ABMemLists
