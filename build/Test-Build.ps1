@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay', 'AntiCheat') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -100,6 +100,17 @@ try {
     $s2 = $fc2.Stats(77)
     if ([math]::Abs($s2[0] - 100) -lt 0.5 -and [math]::Abs($s2[1] - 100) -lt 0.5) { Ok 'Contador separa a sobreposição do jogo (100 FPS, 1% low 100)' } else { Bad "Contador misturou cadeias: $($s2[0]) / $($s2[1])" }
     $null = [ABFrameCounter]::ForegroundFullscreen(); Ok 'Detecção de tela cheia carregada'
+    # verificador de anti-cheat: regras com fatos simulados
+    $fk = { param($tpm, $sb, $vbs, $io, $w11) [pscustomobject]@{ tpm = [pscustomobject]@{ Ok = $tpm }; sb = [pscustomobject]@{ Ok = $sb }; vbs = [pscustomobject]@{ Ok = $vbs }; iommu = [pscustomobject]@{ Ok = $io }; win = [pscustomobject]@{ Win11 = $w11 }; ownVbsOff = $false } }
+    $v1 = Get-ABAntiCheatVerdict (& $fk $true $true $true $true $true)
+    $v2 = Get-ABAntiCheatVerdict (& $fk $true $false $true $false $true)
+    $v3 = Get-ABAntiCheatVerdict (& $fk $false $true $true $true $false)
+    $s = { param($v, $id) ($v | Where-Object { $_.Id -eq $id }).Status }
+    if ((& $s $v1 'faceit') -eq 'ok' -and (& $s $v1 'gc') -eq 'ok' -and (& $s $v1 'valorant') -eq 'ok') { Ok 'Anti-cheat: tudo ligado = pronto nas 3 plataformas' } else { Bad 'Anti-cheat: tudo ligado deveria dar pronto' }
+    if ((& $s $v2 'faceit') -eq 'bad' -and (& $s $v2 'gc') -eq 'bad' -and (& $s $v2 'valorant') -eq 'bad') { Ok 'Anti-cheat: sem Secure Boot no Windows 11 = bloqueado nas 3' } else { Bad "Anti-cheat: sem Secure Boot deu $((& $s $v2 'faceit')) / $((& $s $v2 'gc')) / $((& $s $v2 'valorant'))" }
+    if ((& $s $v3 'faceit') -eq 'bad' -and (& $s $v3 'gc') -eq 'warn' -and (& $s $v3 'valorant') -eq 'warn') { Ok 'Anti-cheat: sem TPM no Windows 10 = FACEIT bloqueia, GC e Valorant avisam' } else { Bad "Anti-cheat: sem TPM no Win10 deu $((& $s $v3 'faceit')) / $((& $s $v3 'gc')) / $((& $s $v3 'valorant'))" }
+    $rf = Get-ABAntiCheatFacts
+    if ($rf -and $rf.win.Build -gt 0) { Ok "Anti-cheat: leitura real ok (TPM $($rf.tpm.Ok), Secure Boot $($rf.sb.Ok), VBS $($rf.vbs.Ok), IOMMU $($rf.iommu.Ok))" } else { Bad 'Anti-cheat: leitura real falhou' }
     $fcx = Get-ABOverlayFsoConflicts
     if ($null -ne $fcx -and $null -ne $fcx.Any) { Ok "Conflito de tela cheia verificado (global: $($fcx.Global), jogos: $(@($fcx.Games).Count))" } else { Bad 'Verificação de conflito de tela cheia falhou' }
     # contagem pelo relógio do PresentMon (TimeInSeconds): 200 quadros a cada 5 ms = 200 FPS, mesmo com frametime errado na coluna

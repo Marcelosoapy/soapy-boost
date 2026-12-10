@@ -839,6 +839,8 @@ function Build-ABDashboard {
     $hero.FindName('QRescan').Add_Click({ $Global:ABInfo = $null; Show-ABPage 'dash' })
     Add-ABPage $hero
 
+    try { Add-ABAntiCheatDashCard } catch {}
+
     # ---- Driver de vídeo trocado: sugere limpar o cache de shaders
     try {
         $drv = (@($i.GPUs | ForEach-Object { "$($_.Name)=$($_.Driver)" }) -join ';')
