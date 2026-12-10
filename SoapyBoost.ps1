@@ -48,6 +48,7 @@ try {
     . (Join-Path $PSScriptRoot 'src\Profiles.ps1')
     . (Join-Path $PSScriptRoot 'src\Drivers.ps1')
     . (Join-Path $PSScriptRoot 'src\Bios.ps1')
+    . (Join-Path $PSScriptRoot 'src\AntiCheat.ps1')
     . (Join-Path $PSScriptRoot 'src\GameProfiles.ps1')
     . (Join-Path $PSScriptRoot 'src\Network.ps1')
     . (Join-Path $PSScriptRoot 'src\Focus.ps1')

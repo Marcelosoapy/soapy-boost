@@ -96,6 +96,8 @@ function Build-ABFocusPage {
     [void](Add-ABButton $act $(if ($active) { '↩  Encerrar e reabrir programas' } else { '🎮  Ativar modo partida agora' }) { Invoke-ABFocusToggle } $null -Primary)
     Add-ABPage $head
 
+    try { Add-ABAntiCheatSection } catch { Write-ABLog "Verificador de anti-cheat: $($_.Exception.Message)" 'WARN' }
+
     Add-ABSection 'O que fechar' 'Marcados = fecham no modo partida (sua escolha fica salva)'
     $sel = Get-ABFocusSelection
     $run = @{}; foreach ($r in @(Get-ABFocusRunning)) { $run[$r.P] = $r }
