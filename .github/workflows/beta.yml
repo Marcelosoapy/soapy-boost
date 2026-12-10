@@ -25,7 +25,10 @@ jobs:
         shell: pwsh
         run: |
           $base = (Get-Content VERSION -Raw).Trim()
-          $v = "$base.0.${{ github.run_number }}"
+          # fica acima da última versão oficial (ex.: oficial 2.5.22 -> teste 2.5.22.7), senão o app ignora o teste
+          $rel = 0
+          try { $tag = (Invoke-RestMethod -Headers @{ Authorization = "Bearer ${{ github.token }}" } "https://api.github.com/repos/${{ github.repository }}/releases/latest").tag_name; if ($tag -match "^v$([regex]::Escape($base))\.(\d+)$") { $rel = [int]$Matches[1] } } catch {}
+          $v = "$base.$rel.${{ github.run_number }}"
           $msg = (git log -1 --pretty=%B).Trim()
           "version=$v" >> $env:GITHUB_OUTPUT
           $notes = ($msg -split "`n" | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session):' }) -join "`n"
