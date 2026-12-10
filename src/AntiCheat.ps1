@@ -130,7 +130,9 @@ function Get-ABAntiCheatSteps([string]$Id, $Facts) {
         }
         'vbs' {
             $s = @()
+            if ($Facts.vbs.Virt -eq $false) { $s += 'Ordem certa: 1) ligue a virtualização na BIOS, 2) desfaça o ajuste do Soapy Boost (se estiver ligado), 3) ligue a Integridade da memória no Windows e reinicie.' }
             if ($Facts.ownVbsOff) { $s += 'O ajuste "Desativar VBS e Integridade de Memória" do Soapy Boost está ligado: desfaça ele (botão abaixo) e reinicie.' }
+            $s += 'A Integridade da memória pode custar um pouco de FPS em alguns PCs. Se hoje a plataforma ainda não pede, você pode deixar desligada e ligar quando o anti-cheat pedir.'
             if ($Facts.vbs.Virt -eq $false) { $s += $(if ($amd) { 'Na BIOS, ligue "SVM Mode" (ASUS: Advanced > CPU Configuration; MSI: OC > Advanced CPU Configuration; Gigabyte: Tweaker > Advanced CPU Settings).' } else { 'Na BIOS, ligue "Intel Virtualization Technology" / "VT-x" (geralmente em Advanced > CPU Configuration).' }) }
             $s += 'No Windows: Segurança do Windows > Segurança do dispositivo > Isolamento de núcleo > ligue "Integridade da memória" e reinicie. Se o Windows apontar drivers incompatíveis, atualize ou remova esses drivers.'
             return $s
@@ -167,8 +169,8 @@ function Add-ABAntiCheatSection {
         $col = $(switch ($p.Status) { 'ok' { '#3DDC97' } 'warn' { '#FFB547' } default { '#FF5C7A' } })
         $txt = $(switch ($p.Status) {
             'ok'   { '✔  Pronto' }
-            'warn' { if ($p.MissingSoft.Count) { "⚠  Pode pedir $($p.MissingSoft.Count) item(ns)" } else { '⚠  Pronto, com aviso' } }
-            default { "✖  Falta $($p.MissingReq.Count) obrigatório(s)" }
+            'warn' { if ($p.MissingSoft.Count -eq 1) { '⚠  Pode pedir 1 item' } elseif ($p.MissingSoft.Count) { "⚠  Pode pedir $($p.MissingSoft.Count) itens" } else { '⚠  Pronto, com aviso' } }
+            default { if ($p.MissingReq.Count -eq 1) { '✖  Falta 1 obrigatório' } else { "✖  Faltam $($p.MissingReq.Count) obrigatórios" } }
         })
         $tiles += "<Border CornerRadius='12' Padding='14,10' Margin='0,0,10,0' Background='#18$($col.Substring(1))' BorderBrush='#55$($col.Substring(1))' BorderThickness='1'><StackPanel><TextBlock Text='$(X $p.Name)' FontSize='12' Foreground='#AEB4CC'/><TextBlock Text='$(X $txt)' FontSize='15' FontWeight='SemiBold' Foreground='$col' Margin='0,2,0,0'/></StackPanel></Border>"
     }
