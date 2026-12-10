@@ -26,7 +26,7 @@ $Global:ABCategories = @(
        Sub = 'Meça FPS, 1% low e engasgos antes e depois de otimizar'
        Intro = 'Otimização sem medição é chute. Como testar do jeito certo: 1) entre no jogo na mesma cena/mapa e faça um teste "Antes"; 2) aplique as otimizações e reinicie; 3) repita a MESMA cena e faça o teste "Depois". O 1% low (os quadros mais lentos) e os engasgos mostram a fluidez real — muitas otimizações melhoram mais isso do que o FPS médio. Faça 2 ou 3 testes de cada para descartar variação.' }
     @{ Id = 'monitor'; Title = 'Monitor'; Glyph = [string][char]0xE9D9
-       Sub = 'Uso, clock real e temperaturas ao vivo'
+       Sub = 'Uso, clock real, temperaturas ao vivo e contador de FPS no jogo'
        Intro = 'Deixe esta página aberta numa segunda tela (ou dê Alt+Tab rápido) enquanto joga: ela mostra se a CPU está reduzindo o clock, se a GPU está quente ou ociosa e se a RAM está no limite — os três gargalos que mais derrubam FPS sem que você perceba.' }
     @{ Id = 'cpu'; Title = 'Processador'; Glyph = [string][char]0xEC4A
        Sub = 'Energia, boost, núcleos e prioridade de CPU'
@@ -317,7 +317,7 @@ Add-ABTweak @{
     Title = 'Desativar otimizações de tela cheia (FSO) — global'
     Desc = 'Força a tela cheia exclusiva "clássica" nos jogos que a pedem, em vez da tela cheia otimizada do Windows.'
     Gain = 'Pode reduzir input lag e stutter em jogos DirectX 9/11 mais antigos.'
-    Warn = 'No Windows 10/11 atual a tela cheia otimizada costuma ter a mesma latência e um Alt+Tab muito mais rápido. Teste com e sem — o resultado varia por jogo.'
+    Warn = 'No Windows 10/11 atual a tela cheia otimizada costuma ter a mesma latência e um Alt+Tab muito mais rápido. Teste com e sem — o resultado varia por jogo. Com este ajuste ligado, o contador de FPS do Soapy Boost (e de qualquer programa externo) não aparece nos jogos em tela cheia.'
     Reg = @(
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_FSEBehaviorMode'; V = 2; Off = 0 }
         @{ P = 'HKCU\System\GameConfigStore'; N = 'GameDVR_HonorUserFSEBehaviorMode'; V = 1 }

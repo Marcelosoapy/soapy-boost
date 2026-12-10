@@ -230,8 +230,15 @@ function Build-ABProfilesPage {
   <StackPanel>
     <TextBlock Text="O arquivo .json guarda: otimizações ativas, perfis de jogos e a configuração da Sessão de jogo. Na importação, o app mostra o que vai mudar e pula o que não for compatível com o outro PC." Style="{DynamicResource Body}"/>
     <WrapPanel Margin="0,14,0,0">
-      <Button x:Name="Ex" Style="{DynamicResource PrimaryButton}" Content="Exportar configuração…" Margin="0,0,10,0"/>
-      <Button x:Name="Im" Style="{DynamicResource GhostButton}" Content="Importar configuração…"/>
+      <Button x:Name="Ex" Style="{DynamicResource PrimaryButton}" Content="Exportar configuração…" Margin="0,0,10,8"/>
+      <Button x:Name="Im" Style="{DynamicResource GhostButton}" Content="Importar configuração…" Margin="0,0,10,8"/>
+    </WrapPanel>
+    <Border Height="1" Background="#14FFFFFF" Margin="0,8,0,12"/>
+    <TextBlock Text="Na sua conta Soapy Boost" Style="{DynamicResource CardTitle}"/>
+    <TextBlock Style="{DynamicResource Body}" Margin="0,4,0,0" Text="Guarde a configuração na nuvem e recupere em qualquer PC ativado na sua conta, ou depois de formatar. Fica só uma cópia: salvar de novo substitui a anterior."/>
+    <WrapPanel Margin="0,12,0,0">
+      <Button x:Name="CUp" Style="{DynamicResource PrimaryButton}" Content="Salvar na minha conta" Margin="0,0,10,8"/>
+      <Button x:Name="CDn" Style="{DynamicResource GhostButton}" Content="Restaurar da minha conta" Margin="0,0,10,8"/>
     </WrapPanel>
   </StackPanel>
 </Border>
@@ -247,6 +254,26 @@ function Build-ABProfilesPage {
         }
     })
     $io.FindName('Im').Add_Click({ if (-not (Test-ABPro)) { Show-ABUpgrade 'Importar configuração'; return }; Invoke-ABImport })
+    $io.FindName('CUp').Add_Click({
+        if (-not (Test-ABPro)) { Show-ABUpgrade 'Configuração salva na sua conta'; return }
+        $arg = @{ Token = $Global:ABLicense.Token; Settings = (Get-ABConfigObject) }
+        Start-ABJob 'Salvando configuração na sua conta…' { param($a) Invoke-ABCloudConfig $a.Token 'settings_put' $a.Settings } $arg {
+            param($res, $err, $ctx)
+            if ($err) { Show-ABToast "Não foi possível salvar: $err" 'err'; return }
+            Show-ABToast '✔  Configuração salva na sua conta. Em outro PC, use «Restaurar da minha conta».' 'ok'
+        }
+    })
+    $io.FindName('CDn').Add_Click({
+        if (-not (Test-ABPro)) { Show-ABUpgrade 'Configuração salva na sua conta'; return }
+        Start-ABJob 'Baixando configuração da sua conta…' { param($t) Invoke-ABCloudConfig $t 'settings_get' $null } $Global:ABLicense.Token {
+            param($res, $err, $ctx)
+            if ($err) { Show-ABToast "Não foi possível baixar: $err" 'err'; return }
+            $r = Get-ABLast $res
+            if (-not $r -or -not $r.found -or -not $r.settings) { Show-ABToast 'Ainda não há configuração salva na sua conta. Use «Salvar na minha conta» no PC que já está configurado.' 'info'; return }
+            $when = ''; try { $when = ([datetime]$r.updated_at).ToLocalTime().ToString('dd/MM/yyyy HH:mm') } catch {}
+            Invoke-ABImportObject $r.settings "sua conta ($($r.computer), $when)"
+        }
+    })
     Add-ABPage $io
 }
 
@@ -255,6 +282,10 @@ function Invoke-ABImport {
     $d.Filter = 'Configuração Soapy Boost (*.json)|*.json'
     if (-not $d.ShowDialog($Global:Win)) { return }
     try { $o = Read-ABConfig $d.FileName } catch { Show-ABToast "Arquivo inválido: $($_.Exception.Message)" 'err'; return }
+    Invoke-ABImportObject $o $d.FileName
+}
+
+function Invoke-ABImportObject($o, [string]$Source) {
     $plan = Get-ABPlan @($o.Applied) @()
     $games = @($o.Games | Where-Object { $_.Exe -and (Test-Path -LiteralPath $_.Exe) })
     $txt = Format-ABPlan $plan
@@ -271,7 +302,7 @@ function Invoke-ABImport {
         Save-ABGames $list
         foreach ($g in $games) { foreach ($opt in 'Prio', 'Gpu', 'DefEx', 'Fso', 'Session') { if ($g.$opt) { try { Set-ABGameOption $g $opt $true } catch {} } } }
     }
-    Write-ABLog "Configuração importada de $($d.FileName)"
+    Write-ABLog "Configuração importada de $Source"
     Invoke-ABPlan $plan 'import'
     if (-not ($plan.Apply.Count)) { Show-ABToast '✔  Configuração importada.' 'ok'; Show-ABPage $Global:ABCurrentPage }
 }
@@ -302,6 +333,7 @@ $Global:ABSessionLabels = [ordered]@{
     SmartPurge = 'Limpeza inteligente de RAM durante o jogo (quando a RAM livre fica abaixo de 1 GB)'
     Notifications = 'Silenciar notificações do Windows'
     HighPriority = 'Prioridade alta para o processo do jogo'
+    PCoresOnly = 'Usar só os núcleos de desempenho (P-cores) no jogo — Intel 12ª geração ou mais nova'
     RestartApps = 'Reabrir os apps fechados quando o jogo terminar'
 }
 
@@ -405,6 +437,7 @@ function New-ABGameCard($g, $defList) {
         $cb.Content = $Global:ABGameOpts[$k]
         $cb.IsChecked = (Test-ABGameOption $g $k $defList)
         $cb.Tag = @{ Exe = $g.Exe; Opt = $k }
+        if ($k -eq 'Fso') { $cb.ToolTip = 'Força a tela cheia exclusiva. Com isso, o contador de FPS (nosso ou de qualquer programa externo) não aparece por cima do jogo.' }
         $cb.Add_Click({
             $want = [bool]$this.IsChecked
             if ($want -and -not (Test-ABPro) -and ($this.Tag.Opt -ne 'Session' -or (Get-ABSessionTrialsLeft) -le 0)) {
@@ -413,7 +446,8 @@ function New-ABGameCard($g, $defList) {
             $gg = @(Get-ABGames | Where-Object { $_.Exe -eq $this.Tag.Exe })[0]
             try {
                 Set-ABGameOption $gg $this.Tag.Opt $want
-                Show-ABToast "$(if ($want) { '✔' } else { '↩' })  $($gg.Name): $($Global:ABGameOpts[$this.Tag.Opt]) $(if ($want) { 'ativado' } else { 'desativado' })." 'ok'
+                if ($want -and $this.Tag.Opt -eq 'Fso') { Show-ABToast "✔  $($gg.Name): sem otimização de tela cheia. Atenção: em tela cheia o contador de FPS não vai aparecer neste jogo." 'warn' }
+                else { Show-ABToast "$(if ($want) { '✔' } else { '↩' })  $($gg.Name): $($Global:ABGameOpts[$this.Tag.Opt]) $(if ($want) { 'ativado' } else { 'desativado' })." 'ok' }
             } catch { $this.IsChecked = -not $want; Show-ABToast "Não foi possível: $($_.Exception.Message)" 'err' }
         })
         [void]$opts.Children.Add($cb)
@@ -481,7 +515,9 @@ function Add-ABSessionCard {
 </Border>
 "@
     $opts = $card.FindName('Opts')
+    $hybrid = $false; try { $hybrid = [ABCpuSets]::IsHybrid() } catch {}
     foreach ($k in $Global:ABSessionLabels.Keys) {
+        if ($k -eq 'PCoresOnly' -and -not $hybrid) { continue }
         $cb = New-Object System.Windows.Controls.CheckBox
         $cb.Style = $Global:Win.FindResource('Check'); $cb.Width = 480
         $cb.Content = $Global:ABSessionLabels[$k]; $cb.IsChecked = [bool]$cfg[$k]; $cb.Tag = $k
@@ -929,6 +965,7 @@ $Global:ABMonKeys = [ordered]@{
 function Build-ABMonitorPage {
     $cat = @($Global:ABCategories | Where-Object { $_.Id -eq 'monitor' })[0]
     Add-ABPage (New-ABIntroCard $cat)
+    Add-ABOverlaySection
     Start-ABSensors
     if (-not $Global:ABMonHist) { $Global:ABMonHist = @{}; foreach ($k in $Global:ABMonKeys.Keys) { $Global:ABMonHist[$k] = New-Object System.Collections.Generic.List[double] } }
     $grid = New-ABElement '<UniformGrid Columns="3" Margin="0,0,-12,0"/>'

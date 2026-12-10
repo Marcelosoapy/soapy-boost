@@ -93,6 +93,8 @@ function Start-ABJob {
         . (Join-Path $root 'src\Bench.ps1')
         . (Join-Path $root 'src\Amd.ps1')
         . (Join-Path $root 'src\Updater.ps1')
+        . (Join-Path $root 'src\Licensing.ps1')
+        . (Join-Path $root 'src\Network.ps1')
         & ([scriptblock]::Create($work)) $arg
     }
     [void]$ps.AddScript($boot.ToString()).AddArgument($Global:AB_Root).AddArgument($Work.ToString()).AddArgument($Arg)
@@ -837,6 +839,46 @@ function Build-ABDashboard {
     $hero.FindName('QRescan').Add_Click({ $Global:ABInfo = $null; Show-ABPage 'dash' })
     Add-ABPage $hero
 
+    # ---- Driver de vídeo trocado: sugere limpar o cache de shaders
+    try {
+        $drv = (@($i.GPUs | ForEach-Object { "$($_.Name)=$($_.Driver)" }) -join ';')
+        $seen = [string](Get-ABState 'GPU_DRV_SEEN')
+        if (-not $seen) { Set-ABState 'GPU_DRV_SEEN' $drv }
+        elseif ($drv -and $seen -ne $drv) {
+            $nv = New-ABElement @"
+<Border Style="{DynamicResource Card}" BorderBrush="#66FACC15">
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,18,0">
+      <TextBlock Text="O driver de vídeo foi atualizado" Style="{DynamicResource CardTitle}"/>
+      <TextBlock Style="{DynamicResource Body}" Margin="0,4,0,0" Text="Depois de trocar o driver, os shaders antigos guardados pelos jogos podem causar travadas e erros gráficos. Limpar o cache faz cada jogo recompilar do zero: as primeiras partidas carregam um pouco mais devagar e depois fica tudo liso."/>
+    </StackPanel>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+      <Button x:Name="Go" Style="{DynamicResource PrimaryButton}" Content="Limpar cache de shaders" Margin="0,0,0,8"/>
+      <Button x:Name="No" Style="{DynamicResource GhostButton}" Content="Agora não"/>
+    </StackPanel>
+  </Grid>
+</Border>
+"@
+            $nv.FindName('No').Tag = $drv
+            $nv.FindName('No').DataContext = $nv
+            $nv.FindName('No').Add_Click({ Set-ABState 'GPU_DRV_SEEN' ([string]$this.Tag); $this.DataContext.Visibility = 'Collapsed' })
+            $nv.FindName('Go').Tag = $drv
+            $nv.FindName('Go').DataContext = $nv
+            $nv.FindName('Go').Add_Click({
+                $c = Get-ABCleaner 'clean_shader'
+                if (-not (Test-ABItemAllowed $c)) { Show-ABUpgrade $c.Title; return }
+                Set-ABState 'GPU_DRV_SEEN' ([string]$this.Tag); $this.DataContext.Visibility = 'Collapsed'
+                Start-ABJob $c.Title $c.Run $null {
+                    param($res, $err, $ctx)
+                    $out = [string](Get-ABLast $res)
+                    if ($err -and -not $out) { Show-ABToast "Erro: $err" 'err' } else { Show-ABToast "✔  $out" 'ok'; Write-ABLog "Ação concluída: $out" }
+                } $null
+            })
+            Add-ABPage $nv
+        }
+    } catch {}
+
     # ---- Medidores ao vivo
     $sysL = $env:SystemDrive.Substring(0, 1)
     $sys = @($i.Volumes | Where-Object { $_.Letter -eq $sysL })[0]
@@ -968,9 +1010,9 @@ function Update-ABMeters {
 }
 
 function Invoke-ABQuickClean {
-    $ids = $(if (Test-ABPro) { @('clean_temp', 'clean_wer', 'clean_do', 'clean_ram') } else { @('clean_temp', 'net_flushdns') })
+    $ids = $(if (Test-ABPro) { @('clean_temp', 'clean_wer', 'clean_do', 'net_flushdns') } else { @('clean_temp', 'net_flushdns') })
     $lst = ($ids | ForEach-Object { '•  ' + (Get-ABCleaner $_).Title }) -join "`n"
-    $extra = $(if (Test-ABPro) { '' } else { "`n`nNo Pro a limpeza rápida também libera a RAM em standby, relatórios de erro e o cache de entrega." })
+    $extra = $(if (Test-ABPro) { '' } else { "`n`nNo Pro a limpeza rápida também apaga relatórios de erro e o cache de entrega." })
     if (-not (Show-ABDialog 'Limpeza rápida' "Vai rodar:`n`n$lst`n`nNada pessoal é apagado.$extra" 'Limpar agora' 'Cancelar')) { return }
     Start-ABJob 'Limpeza rápida…' {
         param($ids)
@@ -1078,30 +1120,65 @@ function Add-ABStartupSection {
     $card = New-ABElement @"
 <Border Style="{DynamicResource Card}">
   <StackPanel>
-    <TextBlock Style="{DynamicResource Body}" Text="Desative launchers que você não usa sempre (Epic, EA, Ubisoft), atualizadores, apps de RGB e de periféricos desnecessários. Mantenha o driver de áudio, de vídeo e o seu antivírus."/>
+    <TextBlock Style="{DynamicResource Body}" Text="Desligue launchers que você não usa sempre (Epic, EA, Ubisoft), atualizadores, apps de RGB e de periféricos. Mantenha áudio, vídeo e o antivírus. Desligar não desinstala nada: o programa só deixa de abrir sozinho, e você religa aqui mesmo quando quiser."/>
     <StackPanel x:Name="List" Margin="0,12,0,0"><TextBlock Text="Lendo programas…" Style="{DynamicResource Muted}"/></StackPanel>
     <WrapPanel Margin="0,12,0,0">
+      <Button x:Name="Heavy" Style="{DynamicResource PrimaryButton}" Content="Desligar os de impacto alto" Margin="0,0,10,0"/>
       <Button x:Name="Open" Style="{DynamicResource GhostButton}" Content="Abrir gerenciador de inicialização"/>
     </WrapPanel>
   </StackPanel>
 </Border>
 "@
     $card.FindName('Open').Add_Click({ Start-Process 'taskmgr.exe' -ArgumentList '/0 /startup' })
+    $Global:ABStartupList = $card.FindName('List')
+    $card.FindName('Heavy').Add_Click({
+        if (-not (Test-ABPro)) { Show-ABUpgrade 'Gerenciar programas da inicialização'; return }
+        $h = @($Global:ABStartupItems | Where-Object { $_.Enabled -and $_.Impact -eq 'Alto' })
+        if (-not $h.Count) { Show-ABToast 'Nenhum programa de impacto alto ligado. 👌' 'ok'; return }
+        $txt = "Vão deixar de abrir com o Windows:`n`n" + (($h | ForEach-Object { "•  $($_.Name)" }) -join "`n") + "`n`nVocê pode religar qualquer um depois."
+        if (-not (Show-ABDialog "Desligar $($h.Count) programa(s)?" $txt 'Desligar' 'Cancelar')) { return }
+        foreach ($x in $h) { try { Set-ABStartupItem $x $false; $x.Enabled = $false } catch {} }
+        Show-ABToast "✔  $($h.Count) programa(s) não abrem mais com o Windows." 'ok'
+        Update-ABStartupList
+    })
     Add-ABPage $card
     Start-ABJob 'Lendo programas de inicialização…' { Get-ABStartupItems } $null {
         param($res, $err, $ctx)
-        $ctx.Children.Clear()
-        $items = @($res)
-        if (-not $items.Count) { [void]$ctx.Children.Add((New-ABElement '<TextBlock Text="Nenhum programa encontrado." Style="{DynamicResource Muted}"/>')); return }
-        foreach ($s in $items) {
-            [void]$ctx.Children.Add((New-ABElement "<Grid Margin='0,4'><Grid.ColumnDefinitions><ColumnDefinition Width='240'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions><TextBlock Text='$(X $s.Name)' Foreground='White' TextTrimming='CharacterEllipsis'/><TextBlock Grid.Column='1' Text='$(X $s.Command)' Foreground='#7E879C' FontSize='12' TextTrimming='CharacterEllipsis'/></Grid>"))
-        }
-    } $card.FindName('List')
+        $Global:ABStartupItems = @($res)
+        Update-ABStartupList
+    } $null
 }
 
-# ---------------------------------------------------------------------
-#  Página de backup
-# ---------------------------------------------------------------------
+function Update-ABStartupList {
+    $ctx = $Global:ABStartupList
+    if (-not $ctx) { return }
+    $ctx.Children.Clear()
+    $items = @($Global:ABStartupItems)
+    if (-not $items.Count) { [void]$ctx.Children.Add((New-ABElement '<TextBlock Text="Nenhum programa encontrado." Style="{DynamicResource Muted}"/>')); return }
+    foreach ($s in $items) {
+        $col = switch ($s.Impact) { 'Alto' { '#FF8A1F' } 'Manter' { '#3DDC97' } default { '#B2BACB' } }
+        $lbl = switch ($s.Impact) { 'Alto' { 'Impacto alto' } 'Manter' { 'Manter ligado' } default { 'Impacto médio' } }
+        $row = New-ABElement @"
+<Grid Margin="0,5">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <TextBlock Text="$(X $s.Name)" Foreground="$(if ($s.Enabled) { 'White' } else { '#7E879C' })" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+  <TextBlock Grid.Column="1" Text="$lbl" Foreground="$col" FontSize="12" VerticalAlignment="Center"/>
+  <TextBlock Grid.Column="2" Text="$(X $s.Command)" Foreground="#7E879C" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
+  <Button x:Name="Tg" Grid.Column="3" Style="{DynamicResource GhostButton}" Padding="10,4" FontSize="11.5" Content="$(if ($s.Enabled) { 'Desligar' } else { 'Religar' })"/>
+</Grid>
+"@
+        $b = $row.FindName('Tg'); $b.Tag = $s
+        $b.Add_Click({
+            if (-not (Test-ABPro)) { Show-ABUpgrade 'Gerenciar programas da inicialização'; return }
+            $it = $this.Tag
+            try { Set-ABStartupItem $it (-not $it.Enabled); $it.Enabled = -not $it.Enabled }
+            catch { Show-ABToast "Não foi possível alterar: $($_.Exception.Message)" 'err'; return }
+            Show-ABToast $(if ($it.Enabled) { "↩  $($it.Name) volta a abrir com o Windows." } else { "✔  $($it.Name) não abre mais com o Windows." }) 'ok'
+            Update-ABStartupList
+        })
+        [void]$ctx.Children.Add($row)
+    }
+}
 function Build-ABBackupPage {
     $cat = @($Global:ABCategories | Where-Object { $_.Id -eq 'backup' })[0]
     Add-ABPage (New-ABIntroCard $cat)
@@ -1327,7 +1404,7 @@ function Start-ABApp {
     Write-ABLog "Soapy Boost $($Global:AB_Version) iniciado (build $($Global:AB_Build))"
 
     $Global:Win.Add_Closed({
-        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
+        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; try { Exit-ABOverlay } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
         try { Stop-ABSensors } catch {}
         foreach ($j in @($Global:ABJobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
         try { $Global:ABDriftTimer.Stop(); $Global:ABShowTimer.Stop() } catch {}
@@ -1338,6 +1415,7 @@ function Start-ABApp {
     Initialize-ABWindow
     Initialize-ABUpdater
     Initialize-ABTray
+    try { Initialize-ABOverlay } catch { Write-ABLog "Contador no jogo indisponível: $($_.Exception.Message)" 'AVISO' }
     Initialize-ABBackground
     Initialize-ABTempRecorder
     Initialize-ABShortcuts

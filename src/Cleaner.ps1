@@ -3,6 +3,20 @@
 #  (Os blocos Run rodam em segundo plano, sem travar a interface)
 # =====================================================================
 
+# Limpeza com prioridade de disco "em segundo plano": o Windows atende primeiro o jogo e os outros programas
+if (-not ('ABIoPrio' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ABIoPrio {
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] static extern bool SetThreadPriority(IntPtr h, int p);
+    public static bool Begin() { return SetThreadPriority(GetCurrentThread(), 0x00010000); }  // THREAD_MODE_BACKGROUND_BEGIN
+    public static bool End()   { return SetThreadPriority(GetCurrentThread(), 0x00020000); }  // THREAD_MODE_BACKGROUND_END
+}
+'@
+}
+
 function Format-ABSize([double]$b) {
     if ($b -ge 1GB) { return ('{0:N2} GB' -f ($b / 1GB)) }
     if ($b -ge 1MB) { return ('{0:N0} MB' -f ($b / 1MB)) }
@@ -24,16 +38,22 @@ function Get-ABPathSize {
 function Clear-ABPaths {
     param([string[]]$Paths)
     $Paths = @($Paths | Where-Object { $_ } | Select-Object -Unique)
-    $before = Get-ABPathSize $Paths
-    foreach ($p in $Paths) {
-        if (Test-Path -LiteralPath $p) {
-            Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    $bg = $false; try { $bg = [ABIoPrio]::Begin() } catch {}
+    try {
+        $before = Get-ABPathSize $Paths
+        foreach ($p in $Paths) {
+            if (Test-Path -LiteralPath $p) {
+                $n = 0
+                Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                    # pausa curta a cada lote: o disco nunca fica 100% ocupado só com a limpeza
+                    if ((++$n % 200) -eq 0) { Start-Sleep -Milliseconds 30 }
+                }
             }
         }
-    }
-    $after = Get-ABPathSize $Paths
-    return [math]::Max(0, $before - $after)
+        $after = Get-ABPathSize $Paths
+        return [math]::Max(0, $before - $after)
+    } finally { if ($bg) { try { [void][ABIoPrio]::End() } catch {} } }
 }
 
 function Get-ABMemLists {
@@ -109,13 +129,12 @@ $Global:ABCleaners = @(
     }
     @{
         Id = 'clean_ram'; Cat = 'memory'; Level = 'Situacional'; Button = 'Limpar RAM'
-        Title = 'Limpar RAM (lista standby + working sets)'
-        Desc = 'Libera a memória que o Windows mantém como cache (standby) e pede para os programas devolverem a RAM que não estão usando.'
+        Title = 'Limpar RAM (cache em espera)'
+        Desc = 'Libera a memória que o Windows mantém como cache de arquivos (lista standby). Não força os programas abertos a devolverem memória: isso mandaria tudo para o arquivo de paginação e deixaria o disco em 100%.'
         Gain = 'Útil em PCs com 8–16 GB quando um jogo começa a engasgar depois de muito tempo aberto com navegador/Discord.'
         Warn = 'O efeito é temporário: o Windows volta a encher o cache — isso é normal e bom. Programas em segundo plano podem demorar um pouco mais na próxima vez que você abrir. Não é "FPS grátis".'
         Run = {
             $b = Get-ABMemLists
-            $r1 = [ABNative]::MemoryCommand(2)
             $r2 = [ABNative]::MemoryCommand(4)
             Start-Sleep -Milliseconds 600
             $a = Get-ABMemLists
@@ -307,8 +326,81 @@ $out | ConvertTo-Json -Compress
     return $msg
 }
 
+# ---------------------------------------------------------------------
+#  Programas na inicialização — liga/desliga do mesmo jeito que o Gerenciador de Tarefas
+#  (chaves "StartupApproved"): nada é apagado, dá para religar a qualquer momento.
+# ---------------------------------------------------------------------
+$Global:AB_StartupApproved = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+
+# Peso estimado no início do Windows e na RAM durante o jogo
+$Global:ABStartupHeavy = 'steam|epicgames|eadesktop|origin|ubisoft|upc\.exe|uplay|battle\.net|riotclient|discord|spotify|onedrive|teams|slack|zoom|skype|dropbox|googledrive|creative cloud|adobe|ccxprocess|icue|corsair|razer|synapse|lghub|logitech|armoury|armourycrate|steelseries|nzxt|wallpaper|overwolf|opera|chrome|msedge|brave|firefox|whatsapp|telegram|utorrent|qbittorrent|ccleaner|java update|itunes|nahimic'
+$Global:ABStartupKeep  = 'securityhealth|windowsdefender|msmpeng|realtek|rtkaud|rthdvcpl|waves|maxxaudio|nvidia|nvcontainer|nvbackend|radeon|amdrs|amd software|igfx|intel|synaptics|elan|bluetooth|antivirus|avast|avg|kaspersky|eset|norton|mcafee|bitdefender|malwarebytes|onboard|touchpad|keyboard'
+
+function Get-ABStartupImpact([string]$Text) {
+    if ($Text -match "(?i)$($Global:ABStartupKeep)") { return 'Manter' }
+    if ($Text -match "(?i)$($Global:ABStartupHeavy)") { return 'Alto' }
+    return 'Médio'
+}
+
+function Get-ABStartupState([string]$Hive, [string]$Sub, [string]$Name) {
+    $v = Get-ABReg "$Hive\$($Global:AB_StartupApproved)\$Sub" $Name
+    if (-not $v -or -not $v.Value) { return $true }
+    $b = [byte[]]$v.Value
+    return (($b[0] -band 1) -eq 0)
+}
+
 function Get-ABStartupItems {
-    @(Get-CimInstance Win32_StartupCommand -ErrorAction SilentlyContinue | ForEach-Object {
-        [pscustomobject]@{ Name = [string]$_.Name; Command = [string]$_.Command; Location = [string]$_.Location }
-    })
+    $out = New-Object System.Collections.Generic.List[object]
+    $runs = @(
+        @{ Hive = 'HKCU'; Path = 'Software\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run'; Where = 'Usuário' }
+        @{ Hive = 'HKLM'; Path = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run'; Where = 'Todos os usuários' }
+        @{ Hive = 'HKLM'; Path = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'; Sub = 'Run32'; Where = 'Todos os usuários' }
+    )
+    foreach ($r in $runs) {
+        $k = $null
+        try {
+            $k = Open-ABRegKey -Path "$($r.Hive)\$($r.Path)"
+            if (-not $k) { continue }
+            foreach ($n in $k.GetValueNames()) {
+                if (-not $n) { continue }
+                $cmd = [string]$k.GetValue($n)
+                $out.Add([pscustomobject]@{
+                    Name = $n; Command = $cmd; Location = $r.Where; Hive = $r.Hive; Sub = $r.Sub; Key = $n
+                    Enabled = (Get-ABStartupState $r.Hive $r.Sub $n); Impact = (Get-ABStartupImpact "$n $cmd")
+                })
+            }
+        } catch {} finally { if ($k) { $k.Close() } }
+    }
+    $folders = @(
+        @{ Hive = 'HKCU'; Dir = [Environment]::GetFolderPath('Startup'); Where = 'Pasta Inicializar' }
+        @{ Hive = 'HKLM'; Dir = [Environment]::GetFolderPath('CommonStartup'); Where = 'Pasta Inicializar (todos)' }
+    )
+    foreach ($f in $folders) {
+        if (-not $f.Dir -or -not (Test-Path -LiteralPath $f.Dir)) { continue }
+        foreach ($file in @(Get-ChildItem -LiteralPath $f.Dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' })) {
+            $out.Add([pscustomobject]@{
+                Name = [IO.Path]::GetFileNameWithoutExtension($file.Name); Command = $file.FullName; Location = $f.Where
+                Hive = $f.Hive; Sub = 'StartupFolder'; Key = $file.Name
+                Enabled = (Get-ABStartupState $f.Hive 'StartupFolder' $file.Name); Impact = (Get-ABStartupImpact "$($file.Name)")
+            })
+        }
+    }
+    $rank = @{ 'Alto' = 0; 'Médio' = 1; 'Manter' = 2 }
+    return @($out | Sort-Object @{ Expression = { -not $_.Enabled } }, @{ Expression = { $rank[$_.Impact] } }, Name)
+}
+
+# Liga ou desliga um item (12 bytes: 02 = ligado, 03 = desligado + data, igual ao Gerenciador de Tarefas)
+function Set-ABStartupItem($Item, [bool]$Enabled) {
+    $path = "$($Item.Hive)\$($Global:AB_StartupApproved)\$($Item.Sub)"
+    $bytes = New-Object byte[] 12
+    if ($Enabled) { $bytes[0] = 2 }
+    else {
+        $bytes[0] = 3
+        $ft = [BitConverter]::GetBytes((Get-Date).ToFileTimeUtc())
+        [Array]::Copy($ft, 0, $bytes, 4, 8)
+    }
+    # direto na chave: passar byte[] por função do PowerShell desmonta o array
+    $k = Open-ABRegKey -Path $path -Create
+    try { $k.SetValue([string]$Item.Key, [byte[]]$bytes, [Microsoft.Win32.RegistryValueKind]::Binary) } finally { $k.Close() }
+    Write-ABLog "Inicialização: '$($Item.Name)' $(if ($Enabled) { 'ligado' } else { 'desligado' })"
 }

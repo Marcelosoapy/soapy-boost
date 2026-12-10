@@ -262,8 +262,8 @@ function ConvertTo-ABRegValue {
     switch ($Kind) {
         'DWord'       { $v = [int64]$Value; if ($v -gt [int32]::MaxValue) { $v = $v - 4294967296 }; return [int32]$v }
         'QWord'       { return [int64]$Value }
-        'Binary'      { return [byte[]]@($Value) }
-        'MultiString' { return [string[]]@($Value) }
+        'Binary'      { return ,([byte[]]@($Value)) }
+        'MultiString' { return ,([string[]]@($Value)) }
         default       { return [string]$Value }
     }
 }
