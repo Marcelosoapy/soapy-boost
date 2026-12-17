@@ -575,7 +575,8 @@ function Start-ABClipRing {
     $ain = $(if ($hasAudio) { "-thread_queue_size 4096 -f f32le -ar $($lb.Rate) -ac 2 -i \\.\pipe\$pipeName" } else { '' })
     $map = $(if ($hasAudio) { '-map 0:v -map 1:a -c:a aac -b:a 160k' } else { '-map 0:v' })
     $seg = "-f segment -segment_time 2 -segment_wrap $wrap -segment_list buf.csv -segment_list_type csv -segment_list_size $wrap -reset_timestamps 1 -segment_format mpegts seg%03d.ts"
-    $arg = "-hide_banner -loglevel error -nostdin $vin $ain $map $($Global:ABClipEncoders[$cfg.Encoder].Args) $seg"
+    # cabeçalho do vídeo em todo quadro-chave: cada segmento abre sozinho (qualquer encoder)
+    $arg = "-hide_banner -loglevel error -nostdin $vin $ain $map $($Global:ABClipEncoders[$cfg.Encoder].Args) -bsf:v dump_extra=freq=keyframe $seg"
     try {
         $p = Start-Process -FilePath $ff -ArgumentList $arg -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $dir 'ffmpeg.log')
         try { $p.PriorityClass = 'BelowNormal' } catch {}

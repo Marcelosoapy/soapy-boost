@@ -244,7 +244,7 @@ if ($ffOk) {
         # simula a gravação contínua (vídeo + som em segmentos de 2 s) e monta um clipe dos últimos 6 s
         $d = Join-Path $env:TEMP 'sb-test-ring'; if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null
         $seg = '-f segment -segment_time 2 -segment_wrap 6 -segment_list buf.csv -segment_list_type csv -segment_list_size 6 -reset_timestamps 1 -segment_format mpegts seg%03d.ts'
-        $p = Start-Process -FilePath $ff -ArgumentList "-hide_banner -loglevel error -nostdin -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 16 -map 0:v -map 1:a -c:v mpeg4 -g 30 -c:a aac -b:a 128k $seg" -WorkingDirectory $d -WindowStyle Hidden -PassThru -Wait
+        $p = Start-Process -FilePath $ff -ArgumentList "-hide_banner -loglevel error -nostdin -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 16 -map 0:v -map 1:a -c:v mpeg4 -g 30 -bsf:v dump_extra=freq=keyframe -c:a aac -b:a 128k $seg" -WorkingDirectory $d -WindowStyle Hidden -PassThru -Wait
         $sel = @(Select-ABClipSegments @(Get-Content (Join-Path $d 'buf.csv')) 6)
         if ($p.ExitCode -eq 0 -and $sel.Count -ge 3) { Ok "Gravação em segmentos: $($sel.Count) segmentos para 6 s" } else { Bad "Segmentos: saída $($p.ExitCode), $($sel.Count) selecionados" }
         Set-Content -Path (Join-Path $d 'list.txt') -Value ($sel | ForEach-Object { "file '$($_.File)'" }) -Encoding ASCII
