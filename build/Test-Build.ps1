@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay', 'AntiCheat') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay', 'AntiCheat', 'Cs2') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -140,6 +140,75 @@ try {
 } catch { Bad "Registro Binary/MultiString: $($_.Exception.Message)" }
 try { $cfg = Get-ABSessionCfg; if ($cfg.Contains('PCoresOnly') -and -not $cfg.PCoresOnly) { Ok 'Sessão: opção de núcleos P desligada por padrão' } else { Bad 'Sessão: PCoresOnly ausente' } } catch { Bad "Sessão: $($_.Exception.Message)" }
 try { $o = Get-ABConfigObject; if ($o.App -eq 'SoapyBoost') { Ok 'Configuração para a conta: objeto montado' } else { Bad 'Get-ABConfigObject sem App' } } catch { Bad "Configuração: $($_.Exception.Message)" }
+
+
+Write-Host '8) CS2: histórico Premier e clipes'
+try {
+    $txt = Get-ABCs2GsiText 'tok123' 21477
+    if ($txt -match '"uri"\s+"http://127\.0\.0\.1:21477/"' -and $txt -match '"token" "tok123"' -and $txt -match '"player_match_stats"\s+"1"') { Ok 'CS2: arquivo de integração GSI' } else { Bad "CS2: texto do GSI inesperado`n$txt" }
+    $me = '76561190000000001'; $other = '76561190000000002'
+    $gs = {
+        param([string]$mode, [string]$phase, [int]$round, [int]$ct, [int]$tt, [string]$rphase, [string]$pid2, [int]$k, [int]$a, [int]$d, [int]$rk, [string]$tok = 'tok123')
+        $o = @{ auth = @{ token = $tok }; provider = @{ steamid = $me }; map = @{ mode = $mode; name = 'de_mirage'; phase = $phase; round = $round; team_ct = @{ score = $ct }; team_t = @{ score = $tt } } }
+        if ($rphase) { $o.round = @{ phase = $rphase } }
+        if ($pid2) { $o.player = @{ steamid = $pid2; team = 'CT'; match_stats = @{ kills = $k; assists = $a; deaths = $d; mvps = 2; score = 30 }; state = @{ round_kills = $rk } } }
+        return ($o | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+    }
+    $live = New-ABCs2Live; $t0 = Get-Date '2026-12-16T20:00:00'; $all = New-Object System.Collections.Generic.List[object]
+    $feed = { param($g, $sec) foreach ($e in (Update-ABCs2Gsi $live $g $t0.AddSeconds($sec) 'tok123' 3)) { $all.Add($e) } }
+    & $feed (& $gs 'premier' 'warmup' 0 0 0 '' $me 0 0 0 0) 0
+    & $feed (& $gs 'premier' 'live' 0 0 0 'freezetime' $me 0 0 0 0) 60
+    & $feed (& $gs 'premier' 'live' 0 0 0 'live' $me 1 0 0 1) 80
+    & $feed (& $gs 'premier' 'live' 0 0 0 'live' $me 2 0 0 2) 82
+    & $feed (& $gs 'premier' 'live' 0 0 0 'live' $me 3 0 0 3) 84
+    & $feed (& $gs 'premier' 'live' 0 1 0 'over' $me 3 0 0 3) 86
+    & $feed (& $gs 'premier' 'live' 1 1 0 'freezetime' $me 3 0 0 0) 90
+    & $feed (& $gs 'premier' 'live' 5 2 3 'live' $other 0 0 0 0) 500     # morto: GSI mostra outro jogador
+    & $feed (& $gs 'premier' 'live' 21 12 9 'live' $me 21 4 15 0) 2400
+    & $feed (& $gs 'premier' 'gameover' 22 13 9 'over' $me 22 5 15 1) 2500
+    $types = @($all | ForEach-Object { $_.Type })
+    $end = @($all | Where-Object { $_.Type -eq 'end' })[0]
+    $clip = @($all | Where-Object { $_.Type -eq 'clip' })[0]
+    if ($types -contains 'start' -and $types -contains 'live') { Ok 'CS2: começo da partida Premier detectado' } else { Bad "CS2: eventos $($types -join ',')" }
+    if ($clip -and [int]$clip.Kills -eq 3) { Ok 'CS2: clipe automático no 3K (no fim da rodada)' } else { Bad 'CS2: clipe do 3K não disparou' }
+    if ($end -and $end.Match.Result -eq 'W' -and $end.Match.My -eq 13 -and $end.Match.Their -eq 9 -and $end.Match.K -eq 22 -and $end.Match.D -eq 15 -and $end.Match.K3 -eq 1 -and $end.Match.Map -eq 'de_mirage') { Ok 'CS2: partida terminada 13x9, vitória, 22/5/15, um 3K' } else { Bad "CS2: resultado errado: $($end.Match | ConvertTo-Json -Compress)" }
+    if (-not $live.Match) { Ok 'CS2: nada fica aberto depois do fim' } else { Bad 'CS2: partida continuou aberta' }
+    # competitivo / FACEIT / Gamers Club (servidores da comunidade aparecem como competitive): fora
+    $l2 = New-ABCs2Live; $ev2 = @(Update-ABCs2Gsi $l2 (& $gs 'competitive' 'live' 3 2 1 'live' $me 4 0 1 0) $t0 'tok123' 3)
+    if (-not $l2.Match -and @($ev2 | Where-Object { $_.Type -eq 'start' }).Count -eq 0 -and $l2.LastMode -eq 'competitive') { Ok 'CS2: competitivo/FACEIT/GC não entram no histórico' } else { Bad 'CS2: partida não-Premier entrou' }
+    $l3 = New-ABCs2Live; $ev3 = @(Update-ABCs2Gsi $l3 (& $gs 'premier' 'live' 3 2 1 'live' $me 4 0 1 0 'outro') $t0 'tok123' 3)
+    if (-not $l3.Match -and -not $ev3.Count) { Ok 'CS2: ignora envio sem o token certo' } else { Bad 'CS2: aceitou token errado' }
+    # derrota e empate
+    $l4 = New-ABCs2Live
+    [void](Update-ABCs2Gsi $l4 (& $gs 'premier' 'live' 5 3 2 'live' $me 4 0 1 0) $t0 'tok123' 0)
+    $e4 = @(Update-ABCs2Gsi $l4 (& $gs 'premier' 'gameover' 23 11 13 'over' $me 15 2 19 0) $t0.AddMinutes(40) 'tok123' 0) | Where-Object { $_.Type -eq 'end' }
+    if ($e4 -and $e4.Match.Result -eq 'L' -and $e4.Match.Minutes -eq 40) { Ok 'CS2: derrota 11x13 e duração' } else { Bad 'CS2: derrota não reconhecida' }
+    # segmentos do clipe
+    $csv = @('seg001.ts,10.000000,12.000000', 'seg002.ts,12.000000,14.000000', 'seg003.ts,14.000000,16.000000', 'seg000.ts,8.000000,10.000000')
+    $sel = @(Select-ABClipSegments $csv 5)
+    if ($sel.Count -eq 3 -and $sel[0].File -eq 'seg001.ts' -and $sel[2].File -eq 'seg003.ts') { Ok 'CS2: clipe pega os segmentos certos, em ordem' } else { Bad "CS2: segmentos $(@($sel | ForEach-Object { $_.File }) -join ',')" }
+    $sm = Get-ABCs2Summary @([pscustomobject]@{ Result = 'W'; K = 20; D = 10; Fps = 300; Low = 150 }, [pscustomobject]@{ Result = 'L'; K = 10; D = 20; Fps = 200; Low = 100 }, [pscustomobject]@{ Result = 'X'; K = 1; D = 1 }) 20
+    if ($sm.Count -eq 2 -and $sm.WinRate -eq 50 -and $sm.KD -eq 1 -and $sm.Fps -eq 250 -and $sm.Low -eq 125) { Ok 'CS2: resumo (vitórias, K/D, FPS)' } else { Bad "CS2: resumo $($sm | ConvertTo-Json -Compress)" }
+    if ((Get-ABCs2MapName 'de_ancient') -eq 'Ancient' -and (Get-ABCs2MapName 'de_novo') -eq 'Novo') { Ok 'CS2: nomes dos mapas' } else { Bad 'CS2: nome de mapa' }
+    # FPS da partida inteira acumulado pelo contador
+    $fa = New-Object ABFrameCounter
+    $fa.Feed('Application,ProcessID,SwapChainAddress,PresentRuntime,MsBetweenPresents')
+    $fa.AccumStart(99)
+    for ($k = 0; $k -lt 990; $k++) { $fa.Feed('cs2.exe,99,0x1,DXGI,4.0') }
+    for ($k = 0; $k -lt 10; $k++) { $fa.Feed('cs2.exe,99,0x1,DXGI,20.0') }
+    $r = $fa.AccumResult()
+    if ([math]::Abs($r[0] - 1000 * 1000 / (990 * 4 + 200)) -lt 0.5 -and [math]::Abs($r[1] - 50) -lt 0.5) { Ok "CS2: FPS da partida $([math]::Round($r[0])) / 1% low $([math]::Round($r[1]))" } else { Bad "CS2: acumulado $($r[0]) / $($r[1])" }
+} catch { Bad "CS2: $($_.Exception.Message) $($_.ScriptStackTrace)" }
+try {
+    $srv = New-Object ABGsiServer
+    if ($srv.Start(21479)) {
+        Invoke-WebRequest -Uri 'http://127.0.0.1:21479/' -Method Post -Body '{"provider":{"steamid":"1"}}' -ContentType 'application/json' -UseBasicParsing | Out-Null
+        Start-Sleep -Milliseconds 300
+        $got = $srv.Next(); $srv.Stop()
+        if ($got -match 'steamid') { Ok 'CS2: servidor local recebe o envio do jogo' } else { Bad 'CS2: servidor não recebeu' }
+    } else { Write-Host "  AVISO servidor GSI: $($srv.Error)" -ForegroundColor Yellow }
+} catch { Write-Host "  AVISO servidor GSI: $($_.Exception.Message)" -ForegroundColor Yellow }
+try { $lb = New-Object ABLoopback; Ok 'CS2: captura de som (WASAPI) compilada' } catch { Bad "CS2: ABLoopback $($_.Exception.Message)" }
 
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green

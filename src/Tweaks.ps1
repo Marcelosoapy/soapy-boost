@@ -41,6 +41,9 @@ $Global:ABCategories = @(
     @{ Id = 'gameprofiles'; Title = 'Perfis por jogo'; Glyph = [string][char]0xE7FC
        Sub = 'CS2, Fortnite, Valorant, LoL, Warzone e Apex no modo competitivo'
        Intro = '' }
+    @{ Id = 'cs2'; Title = 'CS2'; Glyph = [string][char]0xE7C1
+       Sub = 'Histórico das suas partidas Premier e clipes dos seus lances'
+       Intro = '' }
     @{ Id = 'focus'; Title = 'Antes da partida'; Glyph = [string][char]0xE7E8
        Sub = 'Fecha o que pesa com um clique ou Ctrl+Alt+G'
        Intro = '' }

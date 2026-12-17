@@ -95,6 +95,7 @@ function Start-ABJob {
         . (Join-Path $root 'src\Updater.ps1')
         . (Join-Path $root 'src\Licensing.ps1')
         . (Join-Path $root 'src\Network.ps1')
+        . (Join-Path $root 'src\Cs2.ps1')
         & ([scriptblock]::Create($work)) $arg
     }
     [void]$ps.AddScript($boot.ToString()).AddArgument($Global:AB_Root).AddArgument($Work.ToString()).AddArgument($Arg)
@@ -163,6 +164,7 @@ function Show-ABPage([string]$Id) {
             'bios'     { Build-ABBiosPage }
             'gameprofiles' { Build-ABGameProfilesPage }
             'focus'    { Build-ABFocusPage }
+            'cs2'      { Build-ABCs2Page }
             'health'   { Build-ABHealthPage }
             'verify'   { Build-ABVerifyPage }
             default    { Build-ABCategoryPage $cat }
@@ -1406,7 +1408,7 @@ function Start-ABApp {
     Write-ABLog "Soapy Boost $($Global:AB_Version) iniciado (build $($Global:AB_Build))"
 
     $Global:Win.Add_Closed({
-        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; try { Exit-ABOverlay } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
+        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; try { Exit-ABOverlay } catch {}; try { Exit-ABCs2 } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
         try { Stop-ABSensors } catch {}
         foreach ($j in @($Global:ABJobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
         try { $Global:ABDriftTimer.Stop(); $Global:ABShowTimer.Stop() } catch {}
@@ -1418,6 +1420,7 @@ function Start-ABApp {
     Initialize-ABUpdater
     Initialize-ABTray
     try { Initialize-ABOverlay } catch { Write-ABLog "Contador no jogo indisponível: $($_.Exception.Message)" 'AVISO' }
+    try { Initialize-ABCs2 } catch { Write-ABLog "CS2 (histórico e clipes) indisponível: $($_.Exception.Message)" 'AVISO' }
     Initialize-ABBackground
     Initialize-ABTempRecorder
     Initialize-ABShortcuts

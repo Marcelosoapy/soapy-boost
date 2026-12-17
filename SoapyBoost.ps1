@@ -56,6 +56,7 @@ try {
     . (Join-Path $PSScriptRoot 'src\Background.ps1')
     . (Join-Path $PSScriptRoot 'src\Licensing.ps1')
     . (Join-Path $PSScriptRoot 'src\Overlay.ps1')
+    . (Join-Path $PSScriptRoot 'src\Cs2.ps1')
     . (Join-Path $PSScriptRoot 'src\Updater.ps1')
     . (Join-Path $PSScriptRoot 'src\UI.ps1')
     . (Join-Path $PSScriptRoot 'src\UI2.ps1')
@@ -63,6 +64,7 @@ try {
     . (Join-Path $PSScriptRoot 'src\UI4.ps1')
     . (Join-Path $PSScriptRoot 'src\UI5.ps1')
     . (Join-Path $PSScriptRoot 'src\UI6.ps1')
+    . (Join-Path $PSScriptRoot 'src\UI7.ps1')
     Start-ABApp
 } catch {
     $msg = "O Soapy Boost encontrou um erro ao iniciar:`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)"

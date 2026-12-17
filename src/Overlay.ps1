@@ -30,6 +30,25 @@ public class ABFrameCounter {
     public volatile string Error = null;
     public volatile int Lines = 0;
     public long WindowMs = 10000;
+    public string SessionName = "SoapyBoostOverlay";
+
+    // Acumula TODOS os quadros de um processo (partida inteira) para FPS médio e 1% low finais
+    public volatile int AccumPid = 0;
+    public volatile bool AccumOn = false;
+    readonly Dictionary<string, List<float>> accum = new Dictionary<string, List<float>>();
+    public void AccumStart(int pid) { lock (gate) { accum.Clear(); } AccumPid = pid; AccumOn = true; }
+    public void AccumReset() { AccumOn = false; AccumPid = 0; lock (gate) { accum.Clear(); } }
+    // [FPS médio, 1% low, quadros] da cadeia com mais quadros do processo; NaN sem dados
+    public double[] AccumResult() {
+        List<float> best = null;
+        lock (gate) { foreach (var l in accum.Values) if (best == null || l.Count > best.Count) best = l; best = best == null ? null : new List<float>(best); }
+        if (best == null || best.Count < 300) return new double[] { double.NaN, double.NaN, best == null ? 0 : best.Count };
+        double sum = 0; foreach (float v in best) sum += v;
+        best.Sort();
+        int k = Math.Max(1, best.Count / 100); double w = 0;
+        for (int i = best.Count - k; i < best.Count; i++) w += best[i];
+        return new double[] { 1000.0 * best.Count / sum, 1000.0 / (w / k), best.Count };
+    }
 
     public bool Start(string exe) { exePath = exe; return Launch(true); }
 
@@ -38,7 +57,7 @@ public class ABFrameCounter {
     bool Launch(bool v1) {
         try {
             var si = new ProcessStartInfo(exePath,
-                "--output_stdout --no_console_stats --stop_existing_session --session_name SoapyBoostOverlay" + (v1 ? " --v1_metrics" : ""));
+                "--output_stdout --no_console_stats --stop_existing_session --session_name " + SessionName + (v1 ? " --v1_metrics" : ""));
             si.UseShellExecute = false; si.RedirectStandardOutput = true; si.RedirectStandardError = true; si.CreateNoWindow = true;
             p = new Process(); p.StartInfo = si;
             p.OutputDataReceived += (s, e) => { if (e.Data != null) Feed(e.Data); };
@@ -86,6 +105,11 @@ public class ABFrameCounter {
             Chain c;
             if (!chains.TryGetValue(key, out c)) { c = new Chain { Pid = pid }; chains[key] = c; }
             c.Q.AddLast(new Frame { At = now, Ms = ms, T = t });
+            if (AccumOn && pid == AccumPid) {
+                List<float> al;
+                if (!accum.TryGetValue(key, out al)) { al = new List<float>(); accum[key] = al; }
+                if (al.Count < 4000000) al.Add((float)ms);
+            }
             while (c.Q.Count > 0 && now - c.Q.First.Value.At > WindowMs + 1000) c.Q.RemoveFirst();
         }
     }
