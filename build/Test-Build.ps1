@@ -231,5 +231,32 @@ try {
     Remove-Item $Global:AB_Cs2Matches, $clipF -Force -ErrorAction SilentlyContinue
 } catch { Bad "Aba CS2: $($_.Exception.Message) $($_.ScriptStackTrace)" }
 
+Write-Host '10) Clipes: ffmpeg real (download, recursos e montagem do clipe)'
+$ffOk = $false
+try { $nm = Install-ABFfmpeg; $ffOk = [bool](Get-ABFfmpegPath); Ok "ffmpeg baixado: $nm" } catch { Write-Host "  AVISO download do ffmpeg: $($_.Exception.Message)" -ForegroundColor Yellow }
+if ($ffOk) {
+    try {
+        $ff = Get-ABFfmpegPath
+        $filters = (& $ff -hide_banner -filters 2>&1) -join "`n"
+        $encs = (& $ff -hide_banner -encoders 2>&1) -join "`n"
+        if ($filters -match '\bddagrab\b') { Ok 'ffmpeg tem a captura de tela do Windows (ddagrab)' } else { Bad 'ffmpeg sem ddagrab' }
+        foreach ($e in 'h264_nvenc', 'h264_amf', 'h264_qsv') { if ($encs -match "\b$e\b") { Ok "ffmpeg tem $e" } else { Bad "ffmpeg sem $e" } }
+        # simula a gravação contínua (vídeo + som em segmentos de 2 s) e monta um clipe dos últimos 6 s
+        $d = Join-Path $env:TEMP 'sb-test-ring'; if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null
+        $seg = '-f segment -segment_time 2 -segment_wrap 6 -segment_list buf.csv -segment_list_type csv -segment_list_size 6 -reset_timestamps 1 -segment_format mpegts seg%03d.ts'
+        $p = Start-Process -FilePath $ff -ArgumentList "-hide_banner -loglevel error -nostdin -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 16 -map 0:v -map 1:a -c:v mpeg4 -g 30 -c:a aac -b:a 128k $seg" -WorkingDirectory $d -WindowStyle Hidden -PassThru -Wait
+        $sel = @(Select-ABClipSegments @(Get-Content (Join-Path $d 'buf.csv')) 6)
+        if ($p.ExitCode -eq 0 -and $sel.Count -ge 3) { Ok "Gravação em segmentos: $($sel.Count) segmentos para 6 s" } else { Bad "Segmentos: saída $($p.ExitCode), $($sel.Count) selecionados" }
+        Set-Content -Path (Join-Path $d 'list.txt') -Value ($sel | ForEach-Object { "file '$($_.File)'" }) -Encoding ASCII
+        $out = Join-Path $d 'clipe.mp4'
+        $p2 = Start-Process -FilePath $ff -ArgumentList "-hide_banner -loglevel error -nostdin -y -f concat -safe 0 -i list.txt -c copy -movflags +faststart `"$out`"" -WorkingDirectory $d -WindowStyle Hidden -PassThru -Wait
+        $probe = Join-Path (Split-Path $ff) 'ffprobe.exe'
+        $dur = 0; if (Test-Path $probe) { $dur = [double]((& $probe -v error -show_entries format=duration -of csv=p=0 $out) -replace ',', '.') }
+        $streams = (& $probe -v error -show_entries stream=codec_type -of csv=p=0 $out) -join ','
+        if ($p2.ExitCode -eq 0 -and $dur -ge 5 -and $dur -le 9 -and $streams -match 'video' -and $streams -match 'audio') { Ok "Clipe montado: $([math]::Round($dur, 1)) s com vídeo e som" } else { Bad "Clipe: saída $($p2.ExitCode), duração $dur, faixas $streams" }
+        Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
+    } catch { Bad "Clipes: $($_.Exception.Message) $($_.ScriptStackTrace)" }
+}
+
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green
