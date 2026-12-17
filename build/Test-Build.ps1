@@ -210,5 +210,26 @@ try {
 } catch { Write-Host "  AVISO servidor GSI: $($_.Exception.Message)" -ForegroundColor Yellow }
 try { $lb = New-Object ABLoopback; Ok 'CS2: captura de som (WASAPI) compilada' } catch { Bad "CS2: ABLoopback $($_.Exception.Message)" }
 
+Write-Host '9) Aba CS2 (monta a página de verdade)'
+try {
+    $xaml9 = [IO.File]::ReadAllText((Join-Path $root 'ui\MainWindow.xaml'), [Text.Encoding]::UTF8) -replace '^\s*<\?xml[^>]*\?>', ''
+    $Global:Win = [Windows.Markup.XamlReader]::Parse($xaml9)
+    $Global:UI = @{ PageHost = New-Object System.Windows.Controls.StackPanel }
+    foreach ($m in 'UI', 'UI5', 'UI7') { . (Join-Path $root "src\$m.ps1") }
+    if (-not (Get-Command New-ABComboItem -ErrorAction SilentlyContinue)) { function New-ABComboItem([string]$Text, $Tag) { $i = New-Object System.Windows.Controls.ComboBoxItem; $i.Content = $Text; $i.Tag = $Tag; return $i } }
+    $Global:ABCs2Live = New-ABCs2Live
+    $Global:AB_Cs2Matches = Join-Path $env:TEMP 'sb-test-premier.json'
+    $clipF = Join-Path $env:TEMP 'sb-test-clip.mp4'; Set-Content $clipF 'x'
+    $fakeM = @(
+        [pscustomobject]@{ Id = 'a1'; Date = (Get-Date).ToString('o'); Map = 'de_mirage'; Mode = 'premier'; Result = 'W'; Team = 'CT'; My = 13; Their = 9; Rounds = 22; K = 22; A = 5; D = 15; Mvp = 4; Score = 50; K3 = 1; K4 = 1; K5 = 0; Fps = 312; Low = 141; Minutes = 41; Clips = @($clipF); Ended = '' }
+        [pscustomobject]@{ Id = 'a2'; Date = (Get-Date).AddHours(-2).ToString('o'); Map = 'de_anubis'; Mode = 'premier'; Result = 'X'; Team = ''; My = 0; Their = 0; Rounds = 4; K = 2; A = 0; D = 3; Mvp = 0; Score = 5; K3 = 0; K4 = 0; K5 = 0; Fps = $null; Low = $null; Minutes = 6; Clips = @(); Ended = '' }
+    )
+    Write-ABJsonFile $Global:AB_Cs2Matches $fakeM
+    Build-ABCs2Page
+    $n = $Global:UI.PageHost.Children.Count
+    if ($n -ge 8) { Ok "Aba CS2 montada ($n blocos: status, resumo, 2 partidas, clipes)" } else { Bad "Aba CS2 montou só $n blocos" }
+    Remove-Item $Global:AB_Cs2Matches, $clipF -Force -ErrorAction SilentlyContinue
+} catch { Bad "Aba CS2: $($_.Exception.Message) $($_.ScriptStackTrace)" }
+
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green
