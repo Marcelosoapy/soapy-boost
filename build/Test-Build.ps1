@@ -251,7 +251,7 @@ if ($ffOk) {
         $out = Join-Path $d 'clipe.mp4'
         $p2 = Start-Process -FilePath $ff -ArgumentList "-hide_banner -loglevel error -nostdin -y -f concat -safe 0 -i list.txt -c copy -movflags +faststart `"$out`"" -WorkingDirectory $d -WindowStyle Hidden -PassThru -Wait
         $probe = Join-Path (Split-Path $ff) 'ffprobe.exe'
-        $dur = 0; if (Test-Path $probe) { $dur = [double]((& $probe -v error -show_entries format=duration -of csv=p=0 $out) -replace ',', '.') }
+        $dur = 0; if (Test-Path $probe) { $dtxt = ((& $probe -v error -show_entries format=duration -of csv=p=0 $out) | Out-String); $mm = [regex]::Match($dtxt, '\d+(\.\d+)?'); if ($mm.Success) { $dur = [double]::Parse($mm.Value, [Globalization.CultureInfo]::InvariantCulture) } }
         $streams = (& $probe -v error -show_entries stream=codec_type -of csv=p=0 $out) -join ','
         if ($p2.ExitCode -eq 0 -and $dur -ge 5 -and $dur -le 9 -and $streams -match 'video' -and $streams -match 'audio') { Ok "Clipe montado: $([math]::Round($dur, 1)) s com vídeo e som" } else { Bad "Clipe: saída $($p2.ExitCode), duração $dur, faixas $streams" }
         Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue
