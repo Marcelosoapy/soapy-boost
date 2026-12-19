@@ -417,14 +417,15 @@ Add-ABTweak @{
 
 Add-ABTweak @{
     Id = 'in_sticky'; Cat = 'input'; Level = 'Recomendado'
-    Title = 'Desativar atalhos de Teclas de Aderência / Filtro'
-    Desc = 'Remove o pop-up que aparece ao apertar Shift 5 vezes ou segurar Shift — e que tira você do jogo.'
+    Title = 'Desativar atalhos de Teclas de Aderência / Filtro / Mouse'
+    Desc = 'Remove o pop-up que aparece ao apertar Shift 5 vezes ou segurar Shift — e que tira você do jogo. Também desliga o atalho das Teclas para Mouse (Alt esquerdo + Shift esquerdo + Num Lock).'
     Gain = 'Fim das interrupções no meio da partida.'
     Warn = 'Os recursos de acessibilidade continuam disponíveis em Configurações, só o atalho é desligado.'
     Reg = @(
         @{ P = 'HKCU\Control Panel\Accessibility\StickyKeys'; N = 'Flags'; T = 'String'; V = '506'; D = '510' }
         @{ P = 'HKCU\Control Panel\Accessibility\ToggleKeys'; N = 'Flags'; T = 'String'; V = '58'; D = '62' }
         @{ P = 'HKCU\Control Panel\Accessibility\Keyboard Response'; N = 'Flags'; T = 'String'; V = '122'; D = '126' }
+        @{ P = 'HKCU\Control Panel\Accessibility\MouseKeys'; N = 'Flags'; T = 'String'; V = '58'; D = '62' }
     )
 }
 
@@ -452,6 +453,17 @@ Add-ABTweak @{
     Test = { $m = [regex]::Match((Get-ABBcd), 'disabledynamictick\s+(\S+)'); [bool]($m.Success -and $m.Groups[1].Value -notmatch '^(No|N[aã]o|Off|False)$') }
     Apply = { bcdedit /set disabledynamictick yes | Out-Null }
     Revert = { bcdedit /deletevalue disabledynamictick 2>$null | Out-Null }
+}
+
+Add-ABTweak @{
+    Id = 'in_platformtick'; Cat = 'input'; Level = 'Situacional'; Reboot = $true
+    Title = 'Usar o relógio da placa-mãe para o tick do sistema (useplatformtick)'
+    Desc = 'Faz o Windows gerar o tick do timer a partir do relógio da plataforma, em vez do relógio do processador. Costuma aparecer em guias junto com o «Desativar Dynamic Tick».'
+    Gain = 'Em alguns PCs o timer fica mais estável (0,5 ms exatos) e o frametime mais uniforme.'
+    Warn = 'Resultado varia muito: em Windows recentes há relatos de latência de DPC maior e FPS menor. A Microsoft documenta esse parâmetro como de depuração. Meça com o benchmark antes e depois e desfaça se piorar.'
+    Test = { [regex]::IsMatch((Get-ABBcd), 'useplatformtick\s+(Yes|Sim|On|True)', 'IgnoreCase') }
+    Apply = { bcdedit /set useplatformtick yes | Out-Null }
+    Revert = { bcdedit /deletevalue useplatformtick 2>$null | Out-Null }
 }
 
 Add-ABTweak @{
@@ -681,6 +693,15 @@ Add-ABTweak @{
     Gain = 'Evita upload em segundo plano — que aumenta o ping e causa perda de pacotes.'
     Warn = 'Nenhum relevante.'
     Reg = @( @{ P = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'; N = 'DODownloadMode'; V = 0 } )
+}
+
+Add-ABTweak @{
+    Id = 'net_ndu'; Cat = 'network'; Level = 'Situacional'; Reboot = $true
+    Title = 'Desativar o monitor de uso de dados da rede (NDU)'
+    Desc = 'O NDU é o driver que conta quanto cada programa usa de internet. Com alguns drivers de placa de rede (principalmente Killer e MSI) ele vaza memória do sistema (non-paged pool) até a RAM acabar.'
+    Gain = 'Fim do vazamento de memória, se o seu PC tiver esse problema. Sem o problema, o ganho é mínimo.'
+    Warn = 'O «Uso de dados» em Configurações › Rede para de contar. O Killer Control Center (Intel Killer) usa o NDU para mostrar a banda e pode não funcionar direito.'
+    Reg = @( @{ P = 'HKLM\SYSTEM\CurrentControlSet\Services\Ndu'; N = 'Start'; V = 4; D = 2 } )
 }
 
 Add-ABTweak @{

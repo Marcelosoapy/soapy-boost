@@ -171,6 +171,28 @@ $Global:ABCleaners = @(
         }
     }
     @{
+        Id = 'clean_repair'; Cat = 'memory'; Level = 'Situacional'; Button = 'Verificar e reparar'
+        Title = 'Verificar e reparar os arquivos do Windows (DISM + SFC)'
+        Desc = 'Confere a imagem do Windows e baixa da Microsoft o que estiver corrompido (DISM /RestoreHealth). Em seguida verifica e restaura os arquivos protegidos do sistema (sfc /scannow).'
+        Gain = 'Corrige travamentos, telas azuis e erros causados por arquivos do Windows danificados. Não aumenta FPS num sistema saudável.'
+        Warn = 'Leva de 10 a 30 minutos e precisa de internet. Pode continuar usando o PC, mas evite jogar enquanto roda. Se algo for reparado, reinicie depois.'
+        Run = {
+            $sys = "$env:windir\System32"
+            $dism = Start-Process -FilePath "$sys\dism.exe" -ArgumentList '/Online', '/Cleanup-Image', '/RestoreHealth' -Wait -WindowStyle Hidden -PassThru
+            $log = Join-Path $env:TEMP 'soapyboost-sfc.txt'
+            $sfc = Start-Process -FilePath "$sys\sfc.exe" -ArgumentList '/scannow' -Wait -WindowStyle Hidden -PassThru -RedirectStandardOutput $log
+            $txt = ''
+            try { $txt = ([IO.File]::ReadAllText($log, [Text.Encoding]::Unicode)) -replace '\x00', '' } catch {}
+            Remove-Item -Path $log -Force -ErrorAction SilentlyContinue
+            $d = $(if ($dism.ExitCode -eq 0) { 'Imagem do Windows OK' } else { "DISM terminou com código $($dism.ExitCode) (sem internet?)" })
+            $s = $(if ($txt -match 'n[aã]o encontrou nenhuma viola|did not find any integrity violations') { 'nenhum arquivo corrompido' }
+                elseif ($txt -match 'encontrou arquivos corrompidos e os reparou|found corrupt files and successfully repaired') { 'arquivos corrompidos encontrados e REPARADOS — reinicie o PC' }
+                elseif ($txt -match 'n[aã]o p[oô]de corrigir|unable to fix') { 'há arquivos que o SFC não conseguiu reparar (detalhes em C:\Windows\Logs\CBS\CBS.log)' }
+                else { "SFC terminou (código $($sfc.ExitCode)); detalhes em C:\Windows\Logs\CBS\CBS.log" })
+            "$d · SFC: $s"
+        }
+    }
+    @{
         Id = 'sto_trim'; Cat = 'storage'; Level = 'Recomendado'; Button = 'Otimizar SSDs'
         Title = 'Otimizar SSDs (TRIM)'
         Desc = 'Avisa o SSD quais blocos estão livres para ele limpar internamente. O Windows faz isso semanalmente; aqui você força agora.'
