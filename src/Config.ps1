@@ -9,7 +9,7 @@ $Global:AB_Config = @{
     UpdateUrl   = 'https://github.com/Marcelosoapy/soapy-boost/releases/latest/download/latest.json'
     # Canal de TESTE: só os PCs desta lista recebem as versões de teste (antes de irem para todos)
     BetaUrl     = 'https://github.com/Marcelosoapy/soapy-boost/releases/download/beta/latest.json'
-    BetaMachines = @('5A50-1DA3-120B-66B3')
+    BetaMachines = @('ED02-8E98-B4E0-AC8B')
     # Site (Cloudflare Pages). Troque pelo domínio próprio quando tiver
     SiteUrl     = 'https://soapyboost.com.br'
     PricingUrl  = 'https://soapyboost.com.br/#precos'
