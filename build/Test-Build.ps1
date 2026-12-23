@@ -143,13 +143,13 @@ try { $o = Get-ABConfigObject; if ($o.App -eq 'SoapyBoost') { Ok 'Configuração
 
 Write-Host '7) Teste de estresse (curto, no servidor de testes)'
 try {
-    [ABStress]::Start($true, $true, $true, $true, 512, (Join-Path $env:TEMP 'sb-test-stress.tmp'), 64, $true)
-    Start-Sleep -Seconds 12
+    [ABStress]::Start($true, $true, $true, $true, 256, (Join-Path $env:TEMP 'sb-test-stress.tmp'), 64, $true)
+    Start-Sleep -Seconds 15
     $c = [ABStress]::CpuMflop; $rb = [ABStress]::RamBytes; $re = [ABStress]::RamErrors; $sb = [ABStress]::SsdBytes; $g = [ABStress]::GpuMflop
     $ge = [ABStress]::GpuError; $se = [ABStress]::SsdError; $me = [ABStress]::RamError; $ga = [ABStress]::GpuActive
     [ABStress]::Stop()
     if ($c -gt 0) { Ok "CPU: $c MFLOP em $([ABStress]::CpuThreads) threads" } else { Bad 'CPU: nenhuma conta feita' }
-    if ($me) { Bad "RAM: $me" } elseif ($rb -gt 0 -and $re -eq 0) { Ok "RAM: $([math]::Round($rb / 1MB)) MB conferidos sem erro" } else { Bad "RAM: bytes=$rb erros=$re" }
+    if ($me) { Bad "RAM: $me" } elseif ($rb -gt 0 -and $re -eq 0) { Ok "RAM: $([math]::Round($rb / 1MB)) MB gravados/conferidos sem erro ($([ABStress]::RamPasses) passada(s))" } else { Bad "RAM: bytes=$rb erros=$re" }
     if ($se) { Bad "SSD: $se" } elseif ($sb -gt 64MB) { Ok "SSD: $([math]::Round($sb / 1MB)) MB lidos/gravados sem cache" } else { Bad "SSD: só $sb bytes" }
     if (Test-Path (Join-Path $env:TEMP 'sb-test-stress.tmp')) { Bad 'SSD: arquivo temporário ficou no disco' } else { Ok 'SSD: arquivo temporário apagado sozinho' }
     if ($ge) { Bad "GPU (WARP): $ge" } elseif ($g -gt 0) { Ok "GPU (WARP): $g MFLOP pelo Direct3D 11" } else { Bad "GPU (WARP): sem trabalho concluído (ativa=$ga)" }

@@ -26,7 +26,7 @@ public static class ABStress
 
     public static long CpuMflop;
     public static int CpuThreads;
-    public static long RamBytes, RamErrors, RamAllocMB, RamTargetMB;
+    public static long RamBytes, RamErrors, RamAllocMB, RamTargetMB;   // RamBytes = gravados + conferidos
     public static int RamPasses;
     public static string RamError;
     public static long SsdBytes;
@@ -49,7 +49,7 @@ public static class ABStress
             CpuThreads = n;
             for (int i = 0; i < n; i++) Spawn(CpuWork, i, ThreadPriority.BelowNormal);
         }
-        if (ram && ramMB > 0) Spawn(RamWork, ramMB, ThreadPriority.BelowNormal);
+        if (ram && ramMB > 0) Spawn(RamWork, ramMB, ThreadPriority.Normal);
         if (ssd) Spawn(SsdWork, new object[] { ssdPath, ssdMB }, ThreadPriority.Normal);
         if (gpu) Spawn(GpuWork, softwareGpu, ThreadPriority.Normal);
     }
@@ -116,6 +116,7 @@ public static class ABStress
                     long[] a = chunks[c];
                     ulong b = pat + (ulong)c * 0x632BE59BD9B4E019UL;
                     for (int i = 0; i < a.Length; i++) a[i] = (long)(b ^ ((ulong)i * 0xD6E8FEB86659FD93UL));
+                    Interlocked.Add(ref RamBytes, (long)a.Length * 8);
                 }
                 for (int c = 0; c < chunks.Count && run; c++)
                 {
