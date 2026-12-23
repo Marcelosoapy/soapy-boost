@@ -106,6 +106,7 @@ function Build-ABAccountPage {
         @('Limpeza de temporários, lixeira e DNS', '✔', '✔'),
         @('Limpezas avançadas e manutenção', '—', '✔'),
         @('Monitor ao vivo e benchmark', '✔', '✔'),
+        @('Teste de estresse (CPU, RAM, SSD e GPU)', '✔', '✔'),
         @('Contador de FPS no jogo + Ctrl+Alt+F', '✔', '✔'),
         @('Histórico de benchmarks', "Últimos $($Global:ABFreeBenchKeep)", 'Ilimitado'),
         @('Sessão de jogo automática', "$($Global:ABFreeSessionTrials) testes", 'Ilimitada'),
