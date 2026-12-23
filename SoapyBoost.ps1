@@ -45,6 +45,7 @@ try {
     . (Join-Path $PSScriptRoot 'src\Games.ps1')
     . (Join-Path $PSScriptRoot 'src\Bench.ps1')
     . (Join-Path $PSScriptRoot 'src\Sensors.ps1')
+    . (Join-Path $PSScriptRoot 'src\Stress.ps1')
     . (Join-Path $PSScriptRoot 'src\Profiles.ps1')
     . (Join-Path $PSScriptRoot 'src\Drivers.ps1')
     . (Join-Path $PSScriptRoot 'src\Bios.ps1')

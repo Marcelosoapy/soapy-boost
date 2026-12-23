@@ -140,7 +140,7 @@ function Get-ABLast($res) { $a = @($res); if ($a.Count) { return $a[$a.Count - 1
 function Show-ABPage([string]$Id) {
     $Global:ABCurrentPage = $Id
     $Global:ABMeters = $null
-    if ($Id -ne 'monitor') { $Global:ABMonUi = $null }
+    if ($Id -ne 'monitor') { $Global:ABMonUi = $null; $Global:ABStressUi = $null }
     if ($Id -ne 'bench') { $Global:ABBenchUi = $null; $Global:ABBenchCmp = $null }
     if ($Id -ne 'games') { $Global:ABSessionUi = $null }
     if ($Id -ne 'search') { $Global:ABLastNav = $Id }
@@ -1406,7 +1406,7 @@ function Start-ABApp {
     Write-ABLog "Soapy Boost $($Global:AB_Version) iniciado (build $($Global:AB_Build))"
 
     $Global:Win.Add_Closed({
-        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; try { Exit-ABOverlay } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
+        $Global:ABJobTimer.Stop(); $Global:ABLiveTimer.Stop(); try { $Global:ABUpdateTimer.Stop() } catch {}; try { $Global:ABTempTimer.Stop() } catch {}; Stop-ABTray; try { Exit-ABOverlay } catch {}; try { Stop-ABStress $null 'app' } catch {}; $Global:ABMonTimer.Stop(); $Global:ABSessionTimer.Stop(); $Global:ABBenchTimer.Stop()
         try { Stop-ABSensors } catch {}
         foreach ($j in @($Global:ABJobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
         try { $Global:ABDriftTimer.Stop(); $Global:ABShowTimer.Stop() } catch {}

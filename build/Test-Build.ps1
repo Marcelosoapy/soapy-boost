@@ -23,7 +23,7 @@ foreach ($f in Get-ChildItem -Path $root -Recurse -Filter '*.ps1' | Where-Object
 Write-Host '2) Módulos'
 try {
     $Global:AB_Root = $root
-    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay', 'AntiCheat') {
+    foreach ($m in 'Config', 'Core', 'Hardware', 'Cleaner', 'Tweaks', 'Amd', 'Games', 'Bench', 'Sensors', 'Stress', 'Profiles', 'Drivers', 'Bios', 'GameProfiles', 'Network', 'Focus', 'Health', 'Background', 'Licensing', 'Updater', 'Overlay', 'AntiCheat') {
         . (Join-Path $root "src\$m.ps1"); Ok "$m carregado"
     }
 } catch { Bad "Carregar módulos: $($_.Exception.Message) $($_.ScriptStackTrace)" }
@@ -140,6 +140,24 @@ try {
 } catch { Bad "Registro Binary/MultiString: $($_.Exception.Message)" }
 try { $cfg = Get-ABSessionCfg; if ($cfg.Contains('PCoresOnly') -and -not $cfg.PCoresOnly) { Ok 'Sessão: opção de núcleos P desligada por padrão' } else { Bad 'Sessão: PCoresOnly ausente' } } catch { Bad "Sessão: $($_.Exception.Message)" }
 try { $o = Get-ABConfigObject; if ($o.App -eq 'SoapyBoost') { Ok 'Configuração para a conta: objeto montado' } else { Bad 'Get-ABConfigObject sem App' } } catch { Bad "Configuração: $($_.Exception.Message)" }
+
+Write-Host '7) Teste de estresse (curto, no servidor de testes)'
+try {
+    [ABStress]::Start($true, $true, $true, $true, 512, (Join-Path $env:TEMP 'sb-test-stress.tmp'), 64, $true)
+    Start-Sleep -Seconds 12
+    $c = [ABStress]::CpuMflop; $rb = [ABStress]::RamBytes; $re = [ABStress]::RamErrors; $sb = [ABStress]::SsdBytes; $g = [ABStress]::GpuMflop
+    $ge = [ABStress]::GpuError; $se = [ABStress]::SsdError; $me = [ABStress]::RamError; $ga = [ABStress]::GpuActive
+    [ABStress]::Stop()
+    if ($c -gt 0) { Ok "CPU: $c MFLOP em $([ABStress]::CpuThreads) threads" } else { Bad 'CPU: nenhuma conta feita' }
+    if ($me) { Bad "RAM: $me" } elseif ($rb -gt 0 -and $re -eq 0) { Ok "RAM: $([math]::Round($rb / 1MB)) MB conferidos sem erro" } else { Bad "RAM: bytes=$rb erros=$re" }
+    if ($se) { Bad "SSD: $se" } elseif ($sb -gt 64MB) { Ok "SSD: $([math]::Round($sb / 1MB)) MB lidos/gravados sem cache" } else { Bad "SSD: só $sb bytes" }
+    if (Test-Path (Join-Path $env:TEMP 'sb-test-stress.tmp')) { Bad 'SSD: arquivo temporário ficou no disco' } else { Ok 'SSD: arquivo temporário apagado sozinho' }
+    if ($ge) { Bad "GPU (WARP): $ge" } elseif ($g -gt 0) { Ok "GPU (WARP): $g MFLOP pelo Direct3D 11" } else { Bad "GPU (WARP): sem trabalho concluído (ativa=$ga)" }
+    if ([ABStress]::Running) { Bad 'continuou rodando depois de parar' } else { Ok 'parou corretamente' }
+    $o = @(Get-ABStressVerdict ([pscustomobject]@{ Kind = 'done'; Reason = $null; Seconds = 600; Cpu = $true; Ram = $true; Ssd = $true; Gpu = $true; RamErrors = 3; RamPasses = 2; RamGB = 8; RamError = $null; SsdError = $null; GpuError = $null; GpuName = 'X'
+        Stat = @{ CpuLimit = @{ Min = 0; Max = 22; Sum = 100; N = 10 }; CpuClock = @{ Min = 3000; Max = 4500; Sum = 40000; N = 10 }; GpuTemp = @{ Min = 60; Max = 88; Sum = 800; N = 10 } } }))
+    if (($o -join ' ') -match 'ERROS' -and ($o -join ' ') -match '22%') { Ok 'Veredito do teste de estresse' } else { Bad "Veredito inesperado: $($o -join ' | ')" }
+} catch { Bad "Teste de estresse: $($_.Exception.Message) $($_.ScriptStackTrace)" }
 
 if ($fail) { Write-Host "`n$fail falha(s)." -ForegroundColor Red; exit 1 }
 Write-Host "`nTudo certo." -ForegroundColor Green

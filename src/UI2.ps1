@@ -998,16 +998,121 @@ function Build-ABMonitorPage {
 "@
     $Global:ABMonUi.Alerts = $al.FindName('A')
     Add-ABPage $al
+    Add-ABStressSection
     Add-ABPage (New-ABElement @"
 <Border Style="{DynamicResource Card}" BorderBrush="#386AA8FF">
   <StackPanel>
     <WrapPanel Margin="0,0,0,8"><TextBlock Text="De onde vêm os números" Style="{DynamicResource CardTitle}" Margin="0,0,12,4"/>$(Get-ABBadgeXaml 'Guia')</WrapPanel>
-    <TextBlock Style="{DynamicResource Body}" LineHeight="21" Text="•  CPU uso e clock real: contadores do Windows (os mesmos do Gerenciador de Tarefas). O clock real considera turbo e reduções por temperatura/energia.&#10;•  Temperatura da CPU: o Windows só expõe a zona térmica ACPI, que é aproximada e não existe em muitos desktops. Para leitura exata por núcleo use HWiNFO64.&#10;•  GPU: temperatura e ventoinha vêm da mesma fonte do Gerenciador de Tarefas (funciona em NVIDIA, AMD e Intel com driver WDDM 2.4+). Em NVIDIA usamos também o nvidia-smi para clock e consumo.&#10;•  Tudo é amostrado a cada 1 segundo e só enquanto esta página (ou um benchmark) está aberta."/>
+    <TextBlock Style="{DynamicResource Body}" LineHeight="21" Text="•  CPU uso e clock real: contadores do Windows (os mesmos do Gerenciador de Tarefas). O clock real considera turbo e reduções por temperatura/energia.&#10;•  Temperatura da CPU: o Windows só expõe a zona térmica ACPI, que é aproximada e não existe em muitos desktops. Para leitura exata por núcleo use HWiNFO64.&#10;•  GPU: temperatura e ventoinha vêm da mesma fonte do Gerenciador de Tarefas (funciona em NVIDIA, AMD e Intel com driver WDDM 2.4+). Em NVIDIA usamos também o nvidia-smi para clock e consumo.&#10;•  Tudo é amostrado a cada 1 segundo e só enquanto esta página (ou um benchmark ou teste de estresse) está aberta."/>
   </StackPanel>
 </Border>
 "@)
     Update-ABMonitor
     $Global:ABMonTimer.Start()
+}
+
+# ---------------------------------------------------------------------
+#  Monitor: teste de estresse
+# ---------------------------------------------------------------------
+function Add-ABStressSection {
+    Add-ABSection 'Teste de estresse' 'Carga máxima no processador, memória, SSD e placa de vídeo enquanto os cartões acima mostram clock e temperatura'
+    $card = New-ABElement @"
+<Border Style="{DynamicResource Card}">
+  <StackPanel>
+    <TextBlock Style="{DynamicResource Body}" LineHeight="21" Text="Use para conferir se o PC segura o clock sem esquentar demais e se a memória está estável (por exemplo, depois de ativar o XMP). As ventoinhas vão acelerar: é normal. O teste para sozinho se a placa de vídeo passar de $($Global:ABStressLimits.GpuTemp) °C, o processador de $($Global:ABStressLimits.CpuTemp) °C ou o SSD de $($Global:ABStressLimits.SsdTemp) °C."/>
+    <WrapPanel Margin="0,14,0,0">
+      <CheckBox x:Name="Cpu" Style="{DynamicResource Check}" Content="Processador" IsChecked="True" Margin="0,0,22,8"/>
+      <CheckBox x:Name="Ram" Style="{DynamicResource Check}" Content="Memória RAM" IsChecked="True" Margin="0,0,22,8"/>
+      <CheckBox x:Name="Ssd" Style="{DynamicResource Check}" Content="SSD / disco" IsChecked="False" Margin="0,0,22,8"/>
+      <CheckBox x:Name="Gpu" Style="{DynamicResource Check}" Content="Placa de vídeo" IsChecked="True" Margin="0,0,22,8"/>
+    </WrapPanel>
+    <TextBlock Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" Text="SSD: grava um arquivo temporário de 1 GB uma única vez e depois só lê (não gasta a vida útil). O arquivo some sozinho ao terminar."/>
+    <WrapPanel>
+      <StackPanel Margin="0,0,14,0"><TextBlock Text="Duração" Style="{DynamicResource Muted}" Margin="0,0,0,5"/><ComboBox x:Name="Dur" Style="{DynamicResource Combo}" Width="130"/></StackPanel>
+      <Button x:Name="Go" Style="{DynamicResource PrimaryButton}" Content="▶  Iniciar teste" VerticalAlignment="Bottom"/>
+    </WrapPanel>
+    <TextBlock x:Name="St" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+    <StackPanel x:Name="Live" Margin="0,6,0,0" Visibility="Collapsed">
+      <TextBlock x:Name="LCpu" Style="{DynamicResource Body}" Margin="0,3"/>
+      <TextBlock x:Name="LRam" Style="{DynamicResource Body}" Margin="0,3"/>
+      <TextBlock x:Name="LSsd" Style="{DynamicResource Body}" Margin="0,3"/>
+      <TextBlock x:Name="LGpu" Style="{DynamicResource Body}" Margin="0,3"/>
+    </StackPanel>
+    <StackPanel x:Name="Res" Margin="0,8,0,0"/>
+  </StackPanel>
+</Border>
+"@
+    $u = @{ Shown = $null }
+    foreach ($n in 'Cpu', 'Ram', 'Ssd', 'Gpu', 'Dur', 'Go', 'St', 'Live', 'LCpu', 'LRam', 'LSsd', 'LGpu', 'Res') { $u[$n] = $card.FindName($n) }
+    foreach ($m in 5, 10, 15, 30) { [void]$u.Dur.Items.Add((New-ABComboItem "$m minutos" $m)) }
+    $u.Dur.SelectedIndex = 1
+    $u.Go.Add_Click({
+        if ($Global:ABStressRun) { Stop-ABStress $null 'user'; return }
+        $x = $Global:ABStressUi
+        $err = Start-ABStress -Cpu ([bool]$x.Cpu.IsChecked) -Ram ([bool]$x.Ram.IsChecked) -Ssd ([bool]$x.Ssd.IsChecked) -Gpu ([bool]$x.Gpu.IsChecked) -Minutes ([int]$x.Dur.SelectedItem.Tag)
+        if ($err) { Show-ABToast "⚠  $err" 'warn'; return }
+        Update-ABStressUi
+    })
+    $Global:ABStressUi = $u
+    Add-ABPage $card
+    Update-ABStressUi
+}
+
+function Update-ABStressUi {
+    $u = $Global:ABStressUi
+    if (-not $u) { return }
+    $r = $Global:ABStressRun
+    foreach ($n in 'Cpu', 'Ram', 'Ssd', 'Gpu', 'Dur') { $u[$n].IsEnabled = -not $r }
+    if ($r) {
+        $u.Go.Content = '■  Parar teste'
+        $el = [int]((Get-Date) - $r.Start).TotalSeconds
+        $u.St.Text = "Rodando: $([int][math]::Floor($el / 60)):$('{0:D2}' -f ($el % 60)) de $($r.Minutes):00. Pode navegar pelo app: o teste continua e os limites de segurança seguem valendo."
+        $u.St.Visibility = 'Visible'; $u.Live.Visibility = 'Visible'
+        $s = $Global:ABSensLast
+        $u.LCpu.Visibility = $(if ($r.Cpu) { 'Visible' } else { 'Collapsed' })
+        if ($r.Cpu -and $s) {
+            $lim = $(if ([double]::IsNaN($s.CpuLimit)) { '' } elseif ($s.CpuLimit -lt 1) { '  ·  sem redução de clock' } else { "  ·  clock reduzido em $([math]::Round($s.CpuLimit))%" })
+            $u.LCpu.Text = "Processador: $([ABStress]::CpuThreads) threads  ·  $(Format-ABNum $r.Rate.Cpu '{0:N1}') GFLOPS  ·  $(Format-ABNum $s.CpuClock '{0:N0} MHz')  ·  $(Format-ABNum $s.CpuTemp '{0:N0} °C')$lim"
+        }
+        $u.LRam.Visibility = $(if ($r.Ram) { 'Visible' } else { 'Collapsed' })
+        if ($r.Ram) {
+            $al = [ABStress]::RamAllocMB; $tg = [ABStress]::RamTargetMB
+            $u.LRam.Text = $(if ([ABStress]::RamError) { "Memória RAM: $([ABStress]::RamError)" }
+                elseif ($al -lt $tg -and [ABStress]::RamPasses -eq 0 -and [ABStress]::RamBytes -eq 0) { "Memória RAM: reservando $(Format-ABNum ($al / 1024) '{0:N1}') de $(Format-ABNum ($tg / 1024) '{0:N1}') GB…" }
+                else { "Memória RAM: $(Format-ABNum ($al / 1024) '{0:N1}') GB em teste  ·  passadas completas: $([ABStress]::RamPasses)  ·  erros: $([ABStress]::RamErrors)" })
+            $u.LRam.Foreground = B $(if ([ABStress]::RamErrors -gt 0) { '#FF5C7A' } else { '#B2BACB' })
+        }
+        $u.LSsd.Visibility = $(if ($r.Ssd) { 'Visible' } else { 'Collapsed' })
+        if ($r.Ssd) {
+            $ph = [ABStress]::SsdPhase
+            $u.LSsd.Text = $(if ([ABStress]::SsdError) { "SSD: $([ABStress]::SsdError)" }
+                elseif ($ph -eq 'gravando') { "SSD (disco $($r.Drive):): gravando o arquivo de teste  ·  $(Format-ABNum ([ABStress]::SsdBytes / 1MB) '{0:N0}') de 1.024 MB" }
+                elseif ($ph -eq 'lendo') { "SSD (disco $($r.Drive):): leitura de $(Format-ABNum $r.Rate.Ssd '{0:N0}') MB/s  ·  temperatura $(Format-ABNum $r.SsdTemp '{0:N0} °C')" }
+                else { 'SSD: iniciando…' })
+        }
+        $u.LGpu.Visibility = $(if ($r.Gpu) { 'Visible' } else { 'Collapsed' })
+        if ($r.Gpu -and $s) {
+            $u.LGpu.Text = $(if ([ABStress]::GpuError) { "Placa de vídeo: $([ABStress]::GpuError)" }
+                elseif (-not [ABStress]::GpuActive) { 'Placa de vídeo: iniciando o Direct3D…' }
+                else { "Placa de vídeo: $([ABStress]::GpuName)  ·  $(Format-ABNum $r.Rate.Gpu '{0:N0}') GFLOPS  ·  $(Format-ABNum $s.GpuTemp '{0:N0} °C')$(if (-not [double]::IsNaN($s.GpuClock)) { "  ·  $([math]::Round($s.GpuClock)) MHz" })$(if (-not [double]::IsNaN($s.GpuWatts)) { "  ·  $([math]::Round($s.GpuWatts)) W" })" })
+        }
+        return
+    }
+    $u.Go.Content = '▶  Iniciar teste'
+    $u.St.Visibility = 'Collapsed'; $u.Live.Visibility = 'Collapsed'
+    $last = $Global:ABStressLast
+    if (-not $last -or [object]::ReferenceEquals($u.Shown, $last)) { return }
+    $u.Shown = $last
+    $u.Res.Children.Clear()
+    $dur = "$([int][math]::Floor($last.Seconds / 60)) min $($last.Seconds % 60) s"
+    [void]$u.Res.Children.Add((New-ABElement "<TextBlock Text='$(X "Resultado do teste de $($last.Date.ToString('dd/MM HH:mm')) ($dur)")' Foreground='White' FontWeight='SemiBold' FontSize='14' Margin='0,8,0,4'/>"))
+    $sevMap = @{ bad = @('#FF5C7A', 'PROBLEMA'); warn = @('#FFB547', 'ATENÇÃO'); info = @('#6AA8FF', 'INFO'); ok = @('#3DDC97', 'OK') }
+    $v = @($last.Verdict)
+    for ($j = 0; $j + 1 -lt $v.Count; $j += 2) {
+        $c = $sevMap[[string]$v[$j]]; if (-not $c) { $c = $sevMap.info }
+        $hex = $c[0].Substring(1)
+        [void]$u.Res.Children.Add((New-ABElement "<Grid Margin='0,6'><Grid.ColumnDefinitions><ColumnDefinition Width='100'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions><Border CornerRadius='6' Padding='0,3' Width='88' HorizontalAlignment='Left' VerticalAlignment='Top' Background='#22$hex' BorderBrush='#55$hex' BorderThickness='1'><TextBlock Text='$($c[1])' FontSize='10.5' FontWeight='SemiBold' Foreground='$($c[0])' HorizontalAlignment='Center'/></Border><TextBlock Grid.Column='1' Text='$(X ([string]$v[$j + 1]))' Style='{DynamicResource Body}'/></Grid>"))
+    }
 }
 
 function Update-ABSpark($ui, $hist, [double]$max) {
